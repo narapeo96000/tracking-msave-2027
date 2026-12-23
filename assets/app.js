@@ -4,8 +4,8 @@ var $=function(id){return document.getElementById(id)};
 var WAIT='รอส่ง',HERE='ถึงหน้างาน',DONE='ติดตั้งเสร็จ',ISSUE='มีปัญหา';
 var CLS={}; CLS[WAIT]='';CLS[HERE]='ui-b-here';CLS[DONE]='ui-b-done';CLS[ISSUE]='ui-b-issue';
 var TYPES=['AIO','Printer ขาว-ดำ','Printer สี','Scanner'];
-var TITLES={dash:'ภาพรวม',plan:'แผนรายวัน',sites:'สำนักงาน',check:'เช็กลิสต์สำหรับช่าง',site:'รายละเอียดสำนักงาน'};
-var S={sites:[],devices:[],checklists:{},today:''},view='dash',from='sites',cur='',filter={q:'',prov:'',team:''};
+var TITLES={dash:'ภาพรวม',map:'แผนที่ความก้าวหน้า',plan:'แผนรายวัน',sites:'สำนักงาน',check:'เช็กลิสต์สำหรับช่าง',site:'รายละเอียดสำนักงาน'};
+var S={sites:[],devices:[],checklists:{},today:''},view='dash',from='sites',cur='',filter={q:'',prov:'',team:'',area:''};
 var pass='',who='';
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
@@ -76,8 +76,102 @@ function siteItem(s){
     '<strong>'+esc(s.name)+'</strong><span class="ui-muted ui-num">เสร็จ '+c.done+'/'+c.n+' เครื่อง · '+mix+'</span>'+bar(c)+'</button>';
 }
 
+/* ---------- แผนที่ ---------- */
+var PLACES=window.APP_PLACES||[],map=null,mapView=null,moved=false,area='',syncedAt='';
+var MST={issue:['มีปัญหา','!'],late:['เลยแผน','!'],done:['ติดตั้งครบ','✓'],work:['กำลังทำ',''],wait:['รอติดตั้ง','']};
+function areaOf(s){
+  var p=PLACES.filter(function(x){return x.prov===s.prov&&(!x.match||String(s.place).indexOf(x.match)>=0)})[0];
+  return p?p.id:s.prov;
+}
+function areaInfo(p){
+  var ss=S.sites.filter(function(s){return areaOf(s)===p.id}),ids=ss.map(function(s){return s.id});
+  var l=S.devices.filter(function(d){return ids.indexOf(d.site)>=0}),c=count(l);
+  var st=c.issue?'issue':c.n&&c.done===c.n?'done':ss.some(late)?'late':c.done||c.here?'work':'wait';
+  return {p:p,sites:ss,list:l,c:c,st:st,pct:c.n?Math.floor(c.done/c.n*100):0,dlv:ss.filter(function(s){return s.dlv}).length};
+}
+/* เรียงตามจังหวัดในชีต โดยให้พื้นที่นอก อ.เมือง ตามหลังจังหวัดของตัวเอง */
+function areas(){
+  var pr=[];S.sites.forEach(function(s){if(pr.indexOf(s.prov)<0)pr.push(s.prov)});
+  return PLACES.map(areaInfo).filter(function(a){return a.c.n}).sort(function(a,b){return pr.indexOf(a.p.prov)-pr.indexOf(b.p.prov)||(a.p.match?1:0)-(b.p.match?1:0)});
+}
+function mapBadge(a){return '<span class="ui-badge ui-m-'+a.st+'">'+MST[a.st][0]+(a.st==='issue'?' '+a.c.issue:'')+'</span>'}
+function areaPanel(){
+  if(!area)return '<h2>ความก้าวหน้า 9 พื้นที่</h2>'.replace('9',areas().length)+'<div class="ui-arealist">'+areas().map(function(a){
+    return '<button class="ui-provbtn" data-area="'+esc(a.p.id)+'"><span class="ui-row ui-spread"><strong>'+esc(a.p.name)+'</strong>'+mapBadge(a)+'</span><span class="ui-muted ui-num">เสร็จ '+a.c.done+'/'+a.c.n+' เครื่อง ('+a.pct+'%)</span>'+bar(a.c)+'</button>'}).join('')+'</div>';
+  var a=areas().filter(function(x){return x.p.id===area})[0];
+  if(!a){area='';return areaPanel()}
+  var plan=[];a.sites.forEach(function(s){var t=thDate(s.date)+' · '+s.team;if(plan.indexOf(t)<0)plan.push(t)});
+  return '<div class="ui-row ui-spread"><h2>'+esc(a.p.name)+'</h2>'+mapBadge(a)+'</div><p class="ui-pct ui-num">'+a.pct+'%</p>'+bar(a.c)+
+    '<dl class="ui-dl ui-num"><dt>ติดตั้งเสร็จ</dt><dd>'+a.c.done+'/'+a.c.n+' เครื่อง</dd>'+TYPES.map(function(t){var k=count(a.list.filter(function(d){return d.type===t}));return k.n?'<dt>'+t+'</dt><dd>'+k.done+'/'+k.n+'</dd>':''}).join('')+
+    '<dt>ส่งมอบ</dt><dd>'+a.dlv+'/'+a.sites.length+' สำนักงาน</dd><dt>แผน</dt><dd>'+plan.map(esc).join('<br>')+'</dd></dl>'+
+    '<div class="ui-row"><button class="ui-btn ui-primary" data-area-sites="'+esc(a.p.id)+'">ดูสำนักงาน</button><button class="ui-btn" id="mapAll">'+icon('back')+'ทุกพื้นที่</button></div>';
+}
+function markerIcon(a){
+  return L.divIcon({className:'ui-pin ui-pin-'+a.p.label+(a.p.id===area?' ui-pin-on':''),iconSize:[28,28],
+    html:'<i class="ui-dot ui-d-'+a.st+'">'+MST[a.st][1]+'</i><span class="ui-num">'+esc(a.p.id)+' '+a.pct+'%</span>'});
+}
+function drawMap(){
+  if(map){mapView=moved||area?{c:map.getCenter(),z:map.getZoom()}:null;map.remove();map=null}
+  var el=$('map');if(!el)return;
+  if(!window.L){el.innerHTML='<p class="ui-empty">โหลดแผนที่ไม่สำเร็จ ดูความก้าวหน้าจากรายการแทนได้</p>';return}
+  var calm=matchMedia('(prefers-reduced-motion:reduce)').matches,E='https://server.arcgisonline.com/ArcGIS/rest/services/';
+  map=L.map(el,{zoomSnap:.25,minZoom:6,maxZoom:18,scrollWheelZoom:false,zoomAnimation:!calm,fadeAnimation:!calm});
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+  var warned=false;
+  L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'ภาพดาวเทียม: Esri, Maxar, Earthstar Geographics และชุมชนผู้ใช้ GIS'})
+    .on('tileerror',function(){if(!warned){warned=true;$('mapNote').hidden=false}}).addTo(map);
+  L.tileLayer(E+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(map);
+  areas().forEach(function(a){
+    L.marker(a.p.at,{icon:markerIcon(a),title:a.p.name+' เสร็จ '+a.c.done+'/'+a.c.n+' เครื่อง '+MST[a.st][0],alt:a.p.name,riseOnHover:true})
+      .on('click',function(){pickArea(a.p.id)})
+      .on('keypress',function(e){if(e.originalEvent.key==='Enter')pickArea(a.p.id)}).addTo(map);
+  });
+  map.zoomControl.setPosition('bottomleft');
+  // จอเล็กและซูมไกล ป้ายชื่อจะทับกัน จึงแสดงเฉพาะหมุด
+  map.on('zoomend resize',function(){el.classList.toggle('ui-nolabel',map.getSize().x<500&&map.getZoom()<8)});
+  if(mapView)map.setView(mapView.c,mapView.z,{animate:false});else fitAll(false);
+  // จำมุมมองเฉพาะเมื่อผู้ใช้เลื่อนหรือซูมเอง นอกนั้นปรับให้เห็นครบทุกพื้นที่
+  el.classList.toggle('ui-nolabel',map.getSize().x<500&&map.getZoom()<8);
+  var touch=function(){moved=true};
+  map.on('dragstart dblclick',touch).on('resize',function(){if(!moved&&!area)fitAll(false)});
+  L.DomEvent.on(map.zoomControl.getContainer(),'click',touch);
+}
+function fitAll(anim){
+  moved=false;
+  var b=L.latLngBounds(areas().map(function(a){return a.p.at}));
+  var sm=map.getSize().x<500;
+  if(b.isValid())map.fitBounds(b,{paddingTopLeft:[sm?20:30,30],paddingBottomRight:[sm?20:110,sm?44:34],animate:anim});
+}
+function pickArea(id){
+  area=id;$('areaPanel').innerHTML=areaPanel();
+  if(!map)return;
+  var p=PLACES.filter(function(x){return x.id===id})[0],calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(p)map.setView(p.at,14,{animate:!calm});else fitAll(!calm);
+  [].forEach.call(document.querySelectorAll('.ui-pin'),function(e){e.classList.toggle('ui-pin-on',!!p&&e.getAttribute('title').indexOf(p.name+' เสร็จ')===0)});
+}
+/* เปิดหน้าแผนที่ค้างไว้จะอัปเดตเองทุก 1 นาที */
+var polling=false;
+setInterval(function(){
+  if(polling||view!=='map'||document.hidden||$('app').hidden)return;
+  polling=true;
+  call('load').then(function(d){
+    if(view!=='map'||!pass)return;
+    var changed=JSON.stringify(d)!==JSON.stringify(S);S=d;stamp();
+    if(changed)render();else $('mapTime').textContent=syncedAt;
+  }).catch(function(e){if(e.auth)showLogin(e.message);else if($('mapTime'))$('mapTime').textContent=syncedAt+' (เชื่อมต่อไม่ได้ กำลังลองใหม่)'})
+    .then(function(){polling=false});
+},60000);
+function stamp(){var n=new Date();syncedAt='ข้อมูลเมื่อ '+('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2)+' น.'}
+
 /* ---------- หน้า ---------- */
 var V={
+map:function(){
+  var c=count(S.devices);
+  return '<section class="ui-row ui-spread"><p><strong class="ui-num">ติดตั้งเสร็จ '+c.done+' จาก '+c.n+' เครื่อง</strong> <span class="ui-muted" id="mapTime">'+syncedAt+'</span></p>'+
+    '<div class="ui-legend ui-maplegend">'+['wait','work','done','late','issue'].map(function(k){return '<span><i class="ui-dot ui-d-'+k+'">'+MST[k][1]+'</i>'+MST[k][0]+'</span>'}).join('')+'</div></section>'+
+    '<section class="ui-mapgrid"><div class="ui-card ui-mapcard"><div id="map" class="ui-map" role="region" aria-label="แผนที่ดาวเทียมแสดงความก้าวหน้า"></div><p id="mapNote" class="ui-mapnote" hidden>โหลดภาพดาวเทียมบางส่วนไม่ได้ ตรวจอินเทอร์เน็ต</p></div>'+
+    '<div class="ui-card ui-form" id="areaPanel">'+areaPanel()+'</div></section><p class="ui-muted">หมุดแสดงตำแหน่งระดับเมือง ไม่ใช่ตำแหน่งอาคาร</p>';
+},
 dash:function(){
   var c=count(S.devices),dl=S.sites.filter(function(s){return s.dlv}).length,lt=S.sites.filter(late);
   var next=S.sites.filter(function(s){return !s.dlv&&s.date>=S.today}).map(function(s){return s.date}).sort()[0];
@@ -94,7 +188,7 @@ dash:function(){
     return '<button class="ui-provbtn" data-prov="'+esc(p)+'"><span class="ui-row ui-spread"><strong>'+esc(p)+'</strong><span class="ui-muted ui-num">'+k.done+'/'+k.n+' เครื่อง</span></span>'+bar(k)+'</button>'}).join('')+
   '</div><div class="ui-legend"><span><i class="ui-s-done"></i>ติดตั้งเสร็จ</span><span><i class="ui-s-here"></i>ถึงหน้างาน</span><span><i class="ui-s-issue"></i>มีปัญหา</span><span><i></i>รอส่ง</span></div></div>'+
   '<div class="ui-card"><h2>จำนวนเครื่องตามวันในแผน</h2><div class="ui-chart"><canvas id="dayChart" role="img"></canvas></div></div>'+
-  '<div class="ui-card"><h2>เมนูด่วน</h2><div class="ui-quick"><button class="ui-btn" data-go="plan">'+icon('cal')+'ดูแผนรายวัน</button><button class="ui-btn" data-go="sites">'+icon('build')+'ค้นหาสำนักงานหรือเครื่อง</button><button class="ui-btn" data-go="check">'+icon('check')+'เปิดเช็กลิสต์ช่าง</button></div></div></section>'+
+  '<div class="ui-card"><h2>เมนูด่วน</h2><div class="ui-quick"><button class="ui-btn" data-go="map">'+icon('map')+'ดูแผนที่ความก้าวหน้า</button><button class="ui-btn" data-go="plan">'+icon('cal')+'ดูแผนรายวัน</button><button class="ui-btn" data-go="sites">'+icon('build')+'ค้นหาสำนักงานหรือเครื่อง</button><button class="ui-btn" data-go="check">'+icon('check')+'เปิดเช็กลิสต์ช่าง</button></div></div></section>'+
   (issues.length?'<section class="ui-day"><h2>ต้องแก้ไข</h2><div class="ui-list">'+issues.map(devItem).join('')+'</div></section>':'')+
   (lt.length?'<section class="ui-day"><h2>เลยแผน</h2><div class="ui-list">'+lt.map(siteItem).join('')+'</div></section>':'')+
   (next?'<section class="ui-day"><h2>'+(next===S.today?'งานวันนี้':'คิวถัดไป: '+thDate(next,true))+'</h2><div class="ui-list">'+soon.map(siteItem).join('')+'</div></section>':'')+
@@ -111,7 +205,7 @@ plan:function(){
 sites:function(){
   var opt=function(key,all){var u=[];S.sites.forEach(function(s){if(u.indexOf(s[key])<0)u.push(s[key])});
     return '<option value="">'+all+'</option>'+u.map(function(x){return '<option'+(filter[key]===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')};
-  return '<div class="ui-filters"><input class="ui-in" id="q" type="search" aria-label="ค้นหา" placeholder="ชื่อสำนักงาน เลขครุภัณฑ์ หรือ S/N" value="'+esc(filter.q)+'"><select class="ui-in" id="fProv" aria-label="จังหวัด">'+opt('prov','ทุกจังหวัด')+'</select><select class="ui-in" id="fTeam" aria-label="ทีม">'+opt('team','ทุกทีม')+'</select></div><div class="ui-list" id="results">'+results()+'</div>';
+  return '<div class="ui-filters"><input class="ui-in" id="q" type="search" aria-label="ค้นหา" placeholder="ชื่อสำนักงาน เลขครุภัณฑ์ หรือ S/N" value="'+esc(filter.q)+'"><select class="ui-in" id="fProv" aria-label="จังหวัด">'+opt('prov','ทุกจังหวัด')+'</select><select class="ui-in" id="fTeam" aria-label="ทีม">'+opt('team','ทุกทีม')+'</select></div>'+(filter.area?'<div class="ui-row"><span>พื้นที่: <strong>'+esc(filter.area)+'</strong></span><button class="ui-btn" id="clearArea">แสดงทุกพื้นที่</button></div>':'')+'<div class="ui-list" id="results">'+results()+'</div>';
 },
 check:function(){
   return TYPES.map(function(t){return '<section class="ui-card"><h2>'+t+'</h2><ol>'+(S.checklists[t]||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol></section>'}).join('');
@@ -134,6 +228,7 @@ function devItem(d){
 function results(){
   var q=filter.q.trim().toLowerCase();
   var l=S.sites.filter(function(s){
+    if(filter.area&&areaOf(s)!==filter.area)return false;
     if(filter.prov&&s.prov!==filter.prov||filter.team&&s.team!==filter.team)return false;
     return !q||(s.name+' '+s.addr).toLowerCase().indexOf(q)>=0||devs(s.id).some(function(d){return (d.id+' '+d.sn).toLowerCase().indexOf(q)>=0});
   });
@@ -160,7 +255,7 @@ function render(){
   $('userName').textContent=who;
   $('title').textContent=TITLES[view];
   $('main').innerHTML=V[view]();
-  drawChart();
+  drawChart();drawMap();
   var on=view==='site'?from:view;
   [].forEach.call($('nav').children,function(b){if(b.dataset.view===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
 }
@@ -227,7 +322,11 @@ $('main').addEventListener('click',function(e){
   if(b.dataset.site)go('site',b.dataset.site);
   else if(b.dataset.dev)openDev(b.dataset.dev);
   else if(b.dataset.go)go(b.dataset.go);
-  else if(b.dataset.prov){filter={q:'',prov:b.dataset.prov,team:''};go('sites')}
+  else if(b.dataset.prov){filter={q:'',prov:b.dataset.prov,team:'',area:''};go('sites')}
+  else if(b.dataset.area)pickArea(b.dataset.area);
+  else if(b.dataset.areaSites){filter={q:'',prov:'',team:'',area:b.dataset.areaSites};go('sites')}
+  else if(b.id==='clearArea'){filter.area='';render()}
+  else if(b.id==='mapAll')pickArea('')
   else if(b.dataset.act)ACT[b.dataset.act](b);
   else if(b.id==='back')go(from);
 });
@@ -239,10 +338,10 @@ $('menuBtn').onclick=function(){drawer(true);$('nav').children[0].focus()};
 $('scrim').onclick=function(){drawer(false)};
 document.addEventListener('keydown',function(e){if(e.key==='Escape')drawer(false)});
 $('themeBtn').onclick=function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);store('inst-theme',t);drawChart()};
-$('logoutBtn').onclick=function(){try{localStorage.removeItem('inst-pass')}catch(e){}pass='';S={sites:[],devices:[],checklists:{},today:''};view='dash';$('main').innerHTML='';$('pass').value='';drawer(false);showLogin()};
+$('logoutBtn').onclick=function(){try{localStorage.removeItem('inst-pass')}catch(e){}pass='';S={sites:[],devices:[],checklists:{},today:''};view='dash';area='';mapView=null;if(map){map.remove();map=null}$('main').innerHTML='';$('pass').value='';drawer(false);showLogin()};
 $('syncBtn').onclick=function(){var b=$('syncBtn');b.disabled=true;load().then(function(){toast('ข้อมูลเป็นปัจจุบันแล้ว')},function(e){if(e.auth)showLogin(e.message);else toast(e.message,true)}).then(function(){b.disabled=false})};
 
-function load(){return call('load').then(function(d){S=d;$('login').hidden=true;$('app').hidden=false;render()})}
+function load(){return call('load').then(function(d){S=d;stamp();$('login').hidden=true;$('app').hidden=false;render()})}
 function showLogin(msg){$('app').hidden=true;$('login').hidden=false;$('who').value=who;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
 $('loginForm').onsubmit=function(e){e.preventDefault();
   var b=e.target.querySelector('button');who=$('who').value.trim();pass=$('pass').value.trim();

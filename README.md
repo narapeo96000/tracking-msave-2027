@@ -27,7 +27,8 @@ repo นี้ไม่มีข้อมูลสำนักงานหรื
 | `config.js` | URL ของ API |
 | `assets/styles.css` | design token และ component |
 | `assets/app.js` | หน้าจอและการเรียก API |
-| `assets/vendor/` | Chart.js 4.4.9 (MIT) |
+| `assets/places.js` | พิกัดพื้นที่บนแผนที่ (ระดับเมือง) |
+| `assets/vendor/` | Chart.js 4.4.9 (MIT), Leaflet 1.9.4 (BSD-2) |
 | `apps-script/Code.gs` | API, การตรวจสอบข้อมูล และการเขียนชีต |
 
 ## ความปลอดภัย
