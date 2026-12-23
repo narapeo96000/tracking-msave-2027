@@ -126,7 +126,7 @@ function drawMap(){
       .on('click',function(){pickArea(a.p.id)})
       .on('keypress',function(e){if(e.originalEvent.key==='Enter')pickArea(a.p.id)}).addTo(map);
   });
-  map.zoomControl.setPosition('bottomleft');
+  map.zoomControl.setPosition('topright');
   // จอเล็กและซูมไกล ป้ายชื่อจะทับกัน จึงแสดงเฉพาะหมุด
   map.on('zoomend resize',function(){el.classList.toggle('ui-nolabel',map.getSize().x<500&&map.getZoom()<8)});
   if(mapView)map.setView(mapView.c,mapView.z,{animate:false});else fitAll(false);
