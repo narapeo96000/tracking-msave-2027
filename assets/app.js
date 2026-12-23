@@ -107,8 +107,57 @@ function areaPanel(){
     '<div class="ui-row"><button class="ui-btn ui-primary" data-area-sites="'+esc(a.p.id)+'">ดูสำนักงาน</button><button class="ui-btn" id="mapAll">'+icon('back')+'ทุกพื้นที่</button></div>';
 }
 function markerIcon(a){
-  return L.divIcon({className:'ui-pin ui-pin-'+a.p.label+(a.p.id===area?' ui-pin-on':''),iconSize:[28,28],
-    html:'<i class="ui-dot ui-d-'+a.st+'">'+MST[a.st][1]+'</i><span class="ui-num">'+esc(a.p.id)+' '+a.pct+'%</span>'});
+  return L.divIcon({className:'ui-pin'+(a.p.id===area?' ui-pin-on':''),iconSize:[28,28],
+    html:'<b class="ui-lead"></b><i class="ui-dot ui-d-'+a.st+'">'+MST[a.st][1]+'</i><span class="ui-num"><strong>'+esc(a.p.id)+'</strong><br>'+a.c.done+'/'+a.c.n+' ('+a.pct+'%)</span>'});
+}
+/* วางป้ายในที่ว่างรอบหมุด ไม่ให้ทับป้าย หมุด ปุ่มซูม หรือเครดิตภาพ แล้วโยงเส้นกลับมาที่หมุด */
+function placeLabels(){
+  if(!map)return;
+  var box=map.getContainer().getBoundingClientRect(),R=16;
+  var rect=function(e){var r=e.getBoundingClientRect();return {l:r.left-box.left,t:r.top-box.top,r:r.right-box.left,b:r.bottom-box.top}};
+  var hit=function(a,b,g){return a.l<b.r+g&&b.l<a.r+g&&a.t<b.b+g&&b.t<a.b+g};
+  var fixed=[].map.call(map.getContainer().querySelectorAll('.leaflet-control'),rect);
+  var P=[].map.call(map.getContainer().querySelectorAll('.ui-pin'),function(e){
+    var r=e.getBoundingClientRect(),s=e.querySelector('span');
+    return {e:e,s:s,x:r.left-box.left+r.width/2,y:r.top-box.top+r.height/2,w:s.offsetWidth,h:s.offsetHeight};
+  }).filter(function(p){return p.x>-20&&p.y>-20&&p.x<box.width+20&&p.y<box.height+20});
+  P.forEach(function(p){
+    p.near=P.filter(function(q){return Math.hypot(p.x-q.x,p.y-q.y)<110}).length;p.c=[];
+    for(var gap=6;gap<=150;gap+=12)for(var k=0;k<16;k++){
+      var an=k*Math.PI/8,cx=Math.cos(an),cy=Math.sin(an);
+      // ระยะที่ขอบป้ายพ้นหมุดพอดีในทิศนั้น บวกช่องว่าง
+      var d=Math.min(Math.abs(cx)<.01?1e9:(p.w/2+R)/Math.abs(cx),Math.abs(cy)<.01?1e9:(p.h/2+R)/Math.abs(cy))+gap-6;
+      var x=p.x+cx*d,y=p.y+cy*d,b={l:x-p.w/2,t:y-p.h/2,r:x+p.w/2,b:y+p.h/2,dx:cx*d,dy:cy*d,cost:gap+(k%4?4:0)};
+      if(b.l<3||b.t<3||b.r>box.width-3||b.b>box.height-3)continue;
+      if(fixed.some(function(f){return hit(b,f,3)})||P.some(function(q){return q!==p&&hit(b,{l:q.x-R+3,t:q.y-R+3,r:q.x+R-3,b:q.y+R-3},2)}))continue;
+      p.c.push(b);
+    }
+  });
+  var cross=function(p,a,q,b){
+    var f=function(ax,ay,bx,by,cx,cy){return (bx-ax)*(cy-ay)-(by-ay)*(cx-ax)},x1=p.x+a.dx,y1=p.y+a.dy,x2=q.x+b.dx,y2=q.y+b.dy;
+    return f(p.x,p.y,x1,y1,q.x,q.y)*f(p.x,p.y,x1,y1,x2,y2)<0&&f(q.x,q.y,x2,y2,p.x,p.y)*f(q.x,q.y,x2,y2,x1,y1)<0;
+  };
+  var best=null,order=P.slice().sort(function(a,b){return b.near-a.near||a.c.length-b.c.length});
+  for(var n=0;n<Math.max(1,P.length)*4;n++){
+    var o=n<P.length?order.slice(n).concat(order.slice(0,n)):order.slice().sort(function(a,b){return Math.sin(a.x*(n+1))-Math.sin(b.x*(n+1))});
+    var pick=[],sum=0;
+    o.forEach(function(p){
+      var bc=null,bv=1e9;
+      p.c.forEach(function(c){
+        var v=c.cost;
+        for(var i=0;i<pick.length&&v<bv;i++){if(hit(c,pick[i].c,3))v+=500;else if(cross(p,c,pick[i].p,pick[i].c))v+=60}
+        if(v<bv){bv=v;bc=c}
+      });
+      if(bc){pick.push({p:p,c:bc});sum+=bv}else sum+=1000;
+    });
+    if(!best||sum<best.sum)best={sum:sum,pick:pick};
+  }
+  P.forEach(function(p){p.s.style.visibility='hidden'});
+  best.pick.forEach(function(o){
+    var L0=o.p.e.querySelector('.ui-lead');
+    o.p.s.style.visibility='';o.p.s.style.left=14+o.c.dx+'px';o.p.s.style.top=14+o.c.dy+'px';
+    L0.style.width=Math.hypot(o.c.dx,o.c.dy)+'px';L0.style.transform='rotate('+Math.atan2(o.c.dy,o.c.dx)+'rad)';
+  });
 }
 function drawMap(){
   if(map){mapView=moved||area?{c:map.getCenter(),z:map.getZoom()}:null;map.remove();map=null}
@@ -118,29 +167,28 @@ function drawMap(){
   map=L.map(el,{zoomSnap:.25,minZoom:6,maxZoom:18,scrollWheelZoom:false,zoomAnimation:!calm,fadeAnimation:!calm});
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   var warned=false;
-  L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'ภาพดาวเทียม: Esri, Maxar, Earthstar Geographics และชุมชนผู้ใช้ GIS'})
+  L.tileLayer(E+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'ภาพ: Esri, Maxar, Earthstar Geographics, GIS User Community'})
     .on('tileerror',function(){if(!warned){warned=true;$('mapNote').hidden=false}}).addTo(map);
   L.tileLayer(E+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:18}).addTo(map);
   areas().forEach(function(a){
-    L.marker(a.p.at,{icon:markerIcon(a),title:a.p.name+' เสร็จ '+a.c.done+'/'+a.c.n+' เครื่อง '+MST[a.st][0],alt:a.p.name,riseOnHover:true})
+    L.marker(a.p.at,{icon:markerIcon(a),title:a.p.name+' เสร็จ '+a.c.done+'/'+a.c.n+' เครื่อง ร้อยละ '+a.pct+' '+MST[a.st][0],alt:a.p.name,riseOnHover:true})
       .on('click',function(){pickArea(a.p.id)})
       .on('keypress',function(e){if(e.originalEvent.key==='Enter')pickArea(a.p.id)}).addTo(map);
   });
   map.zoomControl.setPosition('topright');
-  // จอเล็กและซูมไกล ป้ายชื่อจะทับกัน จึงแสดงเฉพาะหมุด
-  map.on('zoomend resize',function(){el.classList.toggle('ui-nolabel',map.getSize().x<500&&map.getZoom()<8)});
   if(mapView)map.setView(mapView.c,mapView.z,{animate:false});else fitAll(false);
   // จำมุมมองเฉพาะเมื่อผู้ใช้เลื่อนหรือซูมเอง นอกนั้นปรับให้เห็นครบทุกพื้นที่
-  el.classList.toggle('ui-nolabel',map.getSize().x<500&&map.getZoom()<8);
   var touch=function(){moved=true};
   map.on('dragstart dblclick',touch).on('resize',function(){if(!moved&&!area)fitAll(false)});
   L.DomEvent.on(map.zoomControl.getContainer(),'click',touch);
+  map.on('moveend resize',placeLabels);placeLabels();
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeLabels);
 }
 function fitAll(anim){
   moved=false;
   var b=L.latLngBounds(areas().map(function(a){return a.p.at}));
   var sm=map.getSize().x<500;
-  if(b.isValid())map.fitBounds(b,{paddingTopLeft:[sm?20:30,30],paddingBottomRight:[sm?20:110,sm?44:34],animate:anim});
+  if(b.isValid())map.fitBounds(b,{paddingTopLeft:[sm?20:60,40],paddingBottomRight:[sm?24:80,sm?60:60],animate:anim});
 }
 function pickArea(id){
   area=id;$('areaPanel').innerHTML=areaPanel();
@@ -169,7 +217,7 @@ function mapSection(){
   return '<section class="ui-row ui-spread"><p><strong class="ui-num">ติดตั้งเสร็จ '+c.done+' จาก '+c.n+' เครื่อง</strong> <span class="ui-muted" id="mapTime">'+syncedAt+'</span></p>'+
     '<div class="ui-legend ui-maplegend">'+['wait','work','done','late','issue'].map(function(k){return '<span><i class="ui-dot ui-d-'+k+'">'+MST[k][1]+'</i>'+MST[k][0]+'</span>'}).join('')+'</div></section>'+
     '<section class="ui-mapgrid"><div class="ui-card ui-mapcard"><div id="map" class="ui-map" role="region" aria-label="แผนที่ดาวเทียมแสดงความก้าวหน้า"></div><p id="mapNote" class="ui-mapnote" hidden>โหลดภาพดาวเทียมบางส่วนไม่ได้ ตรวจอินเทอร์เน็ต</p></div>'+
-    '<div class="ui-card ui-form" id="areaPanel">'+areaPanel()+'</div></section><p class="ui-muted">หมุดแสดงตำแหน่งระดับเมือง ไม่ใช่ตำแหน่งอาคาร</p>';
+    '<div class="ui-card ui-form" id="areaPanel">'+areaPanel()+'</div></section><p class="ui-muted">ตัวเลขบนแผนที่: เครื่องที่ติดตั้งเสร็จ/เครื่องทั้งหมด (ร้อยละ) · หมุดแสดงตำแหน่งระดับเมือง ไม่ใช่ตำแหน่งอาคาร</p>';
 }
 /* ---------- หน้าแรกสาธารณะ: หลังบ้านส่งมาเฉพาะยอดรวม ที่อยู่ และเบอร์สำนักงาน ---------- */
 function expand(d){

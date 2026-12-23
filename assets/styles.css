@@ -173,18 +173,19 @@ dialog::backdrop{background:rgba(11,18,36,.55);backdrop-filter:blur(4px)}
 .ui-d-wait{--m:var(--m-wait)}.ui-d-work{--m:var(--m-work)}.ui-d-done{--m:var(--m-done)}.ui-d-late{--m:var(--m-late)}.ui-d-issue{--m:var(--m-issue)}
 .ui-m-work{color:var(--primary-strong)}.ui-m-done{color:var(--success)}.ui-m-late{color:var(--warning)}.ui-m-issue{color:var(--danger)}
 .ui-pin .ui-dot{width:28px;height:28px}
-.ui-pin span{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(11,18,36,.86);color:#fff;font:600 14px/1.5 var(--font-body);padding:1px 8px;border-radius:99px}
-.ui-pin-right span{left:32px}.ui-pin-left span{right:32px}
-.ui-pin-below span{top:30px;left:50%;transform:translateX(-50%)}
+.ui-pin{display:grid;place-items:center}
+.ui-pin span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;background:rgba(11,18,36,.86);color:#fff;font:400 14px/1.4 var(--font-body);padding:2px 9px;border-radius:10px;text-align:center}
+.ui-pin strong{font-weight:600}
+.ui-lead{position:absolute;left:50%;top:50%;height:2px;margin-top:-1px;background:rgba(255,255,255,.85);transform-origin:0 50%}
+.ui-pin .ui-dot{position:relative}
 .ui-pin-on .ui-dot{outline:4px solid #FACC15}
 .ui-pin:focus-visible{outline:3px solid #FACC15;border-radius:50%}
-.ui-nolabel .ui-pin span{display:none}
 .ui-arealist{display:grid;gap:4px}
 .ui-pct{font:600 34px/1.3 var(--font-head)}
 .leaflet-container a{color:#1D4ED8}
 .leaflet-touch .leaflet-bar a{width:44px;height:44px;line-height:44px}
 @media (max-width:1023px){.ui-mapgrid{grid-template-columns:minmax(0,1fr)}.ui-map{height:55vh;min-height:340px}}
-@media (max-width:639px){.ui-pin .ui-dot{width:22px;height:22px;border-width:2px}.ui-pin span{font-size:13px;padding:0 6px}.ui-pin-right span{left:26px}.ui-pin-left span{right:32px}}
+@media (max-width:639px){.ui-pin .ui-dot{width:22px;height:22px;border-width:2px}.ui-pin span{font-size:13px;line-height:1.25;padding:1px 5px}}
 
 /* หน้าแรกสาธารณะ */
 .ui-public{grid-template-columns:minmax(0,1fr)}
