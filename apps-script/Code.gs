@@ -4,7 +4,7 @@
  */
 const SH = { sites: 'สำนักงาน', dev: 'อุปกรณ์', log: 'บันทึก' };
 const HEAD = {
-  sites: ['รหัส', 'จังหวัด', 'สำนักงาน', 'ที่อยู่', 'เบอร์โทร', 'จุดติดตั้ง', 'วันที่แผน', 'ทีม', 'ผู้รับมอบ', 'ตำแหน่ง', 'วันที่ส่งมอบ'],
+  sites: ['รหัส', 'จังหวัด', 'สำนักงาน', 'ที่อยู่', 'เบอร์โทร', 'จุดติดตั้ง', 'วันที่แผน', 'ทีม', 'ผู้รับมอบ', 'ตำแหน่ง', 'วันที่ส่งมอบ', 'ผู้ติดต่อ', 'เบอร์ผู้ติดต่อ'],
   dev: ['เลขครุภัณฑ์', 'ประเภท', 'รหัสสำนักงาน', 'สถานะ', 'S/N', 'เช็กลิสต์', 'หมายเหตุ', 'แก้ไขล่าสุด', 'ผู้แก้ไข'],
   log: ['เวลา', 'ผู้ทำรายการ', 'รายการ', 'รหัส', 'รายละเอียด']
 };
@@ -22,7 +22,7 @@ function onOpen() {
 /** สร้างชีตและข้อมูลตั้งต้น รันซ้ำได้ ไม่ทับชีตที่มีอยู่แล้ว */
 function setup() {
   const ss = SpreadsheetApp.getActive();
-  makeSheet_(ss, 'sites', SEED_SITES.map(function (r) { return r.concat(['', '', '']); }));
+  makeSheet_(ss, 'sites', SEED_SITES.map(function (r) { return r.concat(['', '', '', '', '']); }));
   makeSheet_(ss, 'dev', SEED_DEVICES.map(function (r) { return r.concat([ST.wait, '', '', '', '', '']); }));
   makeSheet_(ss, 'log', []);
   const p = PropertiesService.getScriptProperties();
@@ -65,22 +65,24 @@ function doPost(e) {
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-/** จุดเรียกเดียวจากหน้าเว็บ ตรวจรหัสทุกครั้ง */
+/** จุดเรียกเดียวจากหน้าเว็บ ทุกคำสั่งต้องใช้รหัส ยกเว้น 'public' */
 function api(pass, who, action, data) {
   try {
+    if (action === 'public') return { ok: true, data: public_() };
     const code = PropertiesService.getScriptProperties().getProperty('PASSCODE');
     if (!code) throw new Error('ยังไม่ได้รัน setup()');
     if (String(pass || '').trim().toUpperCase() !== code) return { ok: false, auth: true, error: 'รหัสเข้าใช้งานไม่ถูกต้อง' };
     if (action === 'load') return { ok: true, data: load_() };
     who = clean_(who, 60);
     if (!who) throw new Error('กรุณาระบุชื่อผู้ปฏิบัติงาน');
-    const fn = { saveDevice: saveDevice_, arrive: arrive_, savePlan: savePlan_, deliver: deliver_, undeliver: undeliver_ }[action];
+    const fn = { saveDevice: saveDevice_, arrive: arrive_, savePlan: savePlan_, saveContact: saveContact_, deliver: deliver_, undeliver: undeliver_ }[action];
     if (!fn) throw new Error('ไม่รู้จักคำสั่ง');
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
       const res = fn(data || {}, who);
       SpreadsheetApp.flush();
+      CacheService.getScriptCache().remove('public');
       return { ok: true, data: res };
     } finally { lock.releaseLock(); }
   } catch (e) {
@@ -106,7 +108,7 @@ function clean_(v, max) {
   return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().replace(/^[=+@]+/, '').slice(0, max || 200);
 }
 function site_(r) {
-  return { id: r[0], prov: r[1], name: r[2], addr: r[3], tel: r[4], place: r[5], date: r[6], team: r[7], rcv: r[8], pos: r[9], dlv: r[10] };
+  return { id: r[0], prov: r[1], name: r[2], addr: r[3], tel: r[4], place: r[5], date: r[6], team: r[7], rcv: r[8], pos: r[9], dlv: r[10], cname: r[11] || '', ctel: r[12] || '' };
 }
 function dev_(r) {
   return { id: r[0], type: r[1], site: r[2], status: r[3] || ST.wait, sn: r[4], checks: r[5], note: r[6], at: r[7], by: r[8] };
@@ -118,6 +120,31 @@ function load_() {
     checklists: CHECKLISTS,
     today: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')
   };
+}
+/**
+ * ข้อมูลหน้าแรกที่ไม่ต้องเข้าระบบ เลือกส่งเฉพาะช่องที่ระบุด้านล่าง
+ * ห้ามเพิ่มชื่อบุคคล เลขครุภัณฑ์ S/N หมายเหตุ ทีม หรือวันที่ตามแผน
+ */
+function public_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('public');
+  if (hit) return JSON.parse(hit);
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), sum = {};
+  rows_('dev').forEach(function (r) {
+    if (!r[0]) return;
+    const s = sum[r[2]] = sum[r[2]] || {}, n = s[r[1]] = s[r[1]] || [0, 0, 0, 0];
+    n[0]++;
+    if (r[3] === ST.done) n[1]++; else if (r[3] === ST.here) n[2]++; else if (r[3] === ST.issue) n[3]++;
+  });
+  const out = { sites: rows_('sites').filter(function (r) { return r[0]; }).map(function (r) {
+    return { id: r[0], prov: r[1], name: r[2], addr: r[3], tel: phones_(r[4]), place: r[5],
+      dlv: !!r[10], late: !r[10] && !!r[6] && r[6] < today, n: sum[r[0]] || {} };
+  }) };
+  cache.put('public', JSON.stringify(out), 60);
+  return out;
+}
+/** ส่งออกเฉพาะตัวเลขเบอร์ เผื่อมีคนพิมพ์ชื่อต่อท้ายเบอร์ในชีต */
+function phones_(t) {
+  return (String(t).match(/[\d๐-๙][\d๐-๙\s\-–]*[\d๐-๙](?:\s*ต่อ\s*[\d๐-๙]+)?/g) || []).join(', ');
 }
 function find_(key, id) {
   const all = rows_(key);
@@ -180,6 +207,24 @@ function savePlan_(d, who) {
   log_(who, 'เลื่อนแผน', d.id, old + ' -> ' + v[6] + ' ' + v[7]);
   return { sites: [site_(v)] };
 }
+
+function saveContact_(d, who) {
+  // ชีตที่สร้างก่อนรุ่นนี้ยังไม่มีสองคอลัมน์นี้ จึงเติมให้ครั้งแรก
+  const sh = sheet_('sites'), at = HEAD.sites.indexOf('ผู้ติดต่อ') + 1;
+  if (sh.getMaxColumns() < at + 1) sh.insertColumnsAfter(sh.getMaxColumns(), at + 1 - sh.getMaxColumns());
+  if (rows0_(sh)[at - 1] !== 'ผู้ติดต่อ') {
+    sh.getRange(1, at, sh.getMaxRows(), 2).setNumberFormat('@');
+    sh.getRange(1, at, 1, 2).setValues([['ผู้ติดต่อ', 'เบอร์ผู้ติดต่อ']]).setFontWeight('bold').setBackground('#DCE4F2');
+  }
+  const f = find_('sites', d.id), v = f.v;
+  while (v.length < HEAD.sites.length) v.push('');
+  v[at - 1] = clean_(d.name, 100);
+  v[at] = clean_(d.tel, 60);
+  write_('sites', f.row, v);
+  log_(who, 'แก้ผู้ติดต่อ', d.id, '');
+  return { sites: [site_(v)] };
+}
+function rows0_(sh) { return sh.getDataRange().getValues()[0]; }
 
 function deliver_(d, who) {
   const f = find_('sites', d.id), v = f.v;

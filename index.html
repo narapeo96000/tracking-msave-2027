@@ -7,12 +7,12 @@
 <meta name="robots" content="noindex">
 <title>MSAVE Tracking 2027</title>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<script src="assets/theme.js?v=4"></script>
+<script src="assets/theme.js?v=5"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@600&family=Sarabun:wght@400;600&display=swap">
 <link rel="stylesheet" href="assets/vendor/leaflet-1.9.4.css">
-<link rel="stylesheet" href="assets/styles.css?v=4">
+<link rel="stylesheet" href="assets/styles.css?v=5">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -38,6 +38,7 @@
     <label class="ui-f">รหัสเข้าใช้งาน<input id="pass" autocomplete="off" autocapitalize="characters" required></label>
     <p class="ui-err" id="loginErr" role="alert" hidden></p>
     <button class="ui-btn ui-primary">เข้าใช้งาน</button>
+    <button type="button" class="ui-btn" id="homeBtn">กลับหน้าแรก</button>
   </form>
 </div>
 
@@ -60,6 +61,7 @@
       <h1 id="title"></h1>
       <button class="ui-iconbtn" id="syncBtn" aria-label="โหลดข้อมูลล่าสุด" title="โหลดข้อมูลล่าสุด"><svg class="ui-i"><use href="#i-sync"/></svg></button>
       <button class="ui-iconbtn" id="themeBtn" aria-label="สลับธีมสว่าง/มืด" title="สลับธีม"><svg class="ui-i"><use href="#i-theme"/></svg></button>
+      <button class="ui-btn ui-primary" id="loginBtn">เข้าสู่ระบบ</button>
     </header>
     <main class="ui-main" id="main"></main>
   </div>
@@ -68,10 +70,10 @@
 <div class="ui-toasts" id="toasts" aria-live="polite"></div>
 <div id="print"></div>
 <noscript>หน้านี้ต้องเปิดใช้ JavaScript</noscript>
-<script src="config.js?v=4"></script>
+<script src="config.js?v=5"></script>
 <script src="assets/vendor/chart-4.4.9.umd.js"></script>
 <script src="assets/vendor/leaflet-1.9.4.js"></script>
-<script src="assets/places.js?v=4"></script>
-<script src="assets/app.js?v=4"></script>
+<script src="assets/places.js?v=5"></script>
+<script src="assets/app.js?v=5"></script>
 </body>
 </html>

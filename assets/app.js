@@ -4,9 +4,9 @@ var $=function(id){return document.getElementById(id)};
 var WAIT='รอส่ง',HERE='ถึงหน้างาน',DONE='ติดตั้งเสร็จ',ISSUE='มีปัญหา';
 var CLS={}; CLS[WAIT]='';CLS[HERE]='ui-b-here';CLS[DONE]='ui-b-done';CLS[ISSUE]='ui-b-issue';
 var TYPES=['AIO','Printer ขาว-ดำ','Printer สี','Scanner'];
-var TITLES={dash:'ภาพรวม',map:'แผนที่ความก้าวหน้า',plan:'แผนรายวัน',sites:'สำนักงาน',check:'เช็กลิสต์สำหรับช่าง',site:'รายละเอียดสำนักงาน'};
+var TITLES={home:'MSAVE Tracking 2027',dash:'ภาพรวม',map:'แผนที่ความก้าวหน้า',plan:'แผนรายวัน',sites:'สำนักงาน',check:'เช็กลิสต์สำหรับช่าง',site:'รายละเอียดสำนักงาน'};
 var S={sites:[],devices:[],checklists:{},today:''},view='dash',from='sites',cur='',filter={q:'',prov:'',team:'',area:''};
-var pass='',who='';
+var pass='',who='',staff=false;
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
@@ -34,9 +34,9 @@ function call(action,data){
   var url=(window.APP_CONFIG||{}).API_URL||'';
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))return Promise.reject(new Error('ยังไม่ได้ตั้งค่า API_URL ใน config.js'));
   var ac=new AbortController(),t=setTimeout(function(){ac.abort()},45000);
-  return fetch(url,{method:'POST',body:JSON.stringify({pass:pass,who:who,action:action,data:data||null}),signal:ac.signal,redirect:'follow'})
+  return fetch(url,{method:'POST',body:JSON.stringify({pass:action==='public'?'':pass,who:action==='public'?'':who,action:action,data:data||null}),signal:ac.signal,redirect:'follow'})
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .catch(function(){throw new Error('เชื่อมต่อไม่สำเร็จ'+(action==='load'?' ตรวจอินเทอร์เน็ตแล้วลองใหม่':' รายการอาจบันทึกแล้ว กดโหลดข้อมูลล่าสุดก่อนลองอีกครั้ง'))})
+    .catch(function(){throw new Error('เชื่อมต่อไม่สำเร็จ'+(action==='load'||action==='public'?' ตรวจอินเทอร์เน็ตแล้วลองใหม่':' รายการอาจบันทึกแล้ว กดโหลดข้อมูลล่าสุดก่อนลองอีกครั้ง'))})
     .then(function(r){if(r&&r.ok)return r.data;var e=new Error(r&&r.error||'ไม่ได้รับคำตอบจากระบบ');e.auth=r&&r.auth;throw e})
     .finally(function(){clearTimeout(t)});
 }
@@ -58,7 +58,7 @@ function devs(id){return S.devices.filter(function(d){return d.site===id})}
 function count(list){var c={n:list.length,done:0,here:0,issue:0};
   list.forEach(function(d){if(d.status===DONE)c.done++;else if(d.status===HERE)c.here++;else if(d.status===ISSUE)c.issue++});return c}
 function siteById(id){return S.sites.filter(function(s){return s.id===id})[0]}
-function late(s){return !s.dlv&&s.date&&s.date<S.today}
+function late(s){return s.late!==undefined?s.late:!s.dlv&&s.date&&s.date<S.today}
 function siteBadge(s,c){
   if(s.dlv)return '<span class="ui-badge ui-b-done">ส่งมอบแล้ว</span>';
   if(c.issue)return '<span class="ui-badge ui-b-issue">มีปัญหา '+c.issue+'</span>';
@@ -100,10 +100,10 @@ function areaPanel(){
     return '<button class="ui-provbtn" data-area="'+esc(a.p.id)+'"><span class="ui-row ui-spread"><strong>'+esc(a.p.name)+'</strong>'+mapBadge(a)+'</span><span class="ui-muted ui-num">เสร็จ '+a.c.done+'/'+a.c.n+' เครื่อง ('+a.pct+'%)</span>'+bar(a.c)+'</button>'}).join('')+'</div>';
   var a=areas().filter(function(x){return x.p.id===area})[0];
   if(!a){area='';return areaPanel()}
-  var plan=[];a.sites.forEach(function(s){var t=thDate(s.date)+' · '+s.team;if(plan.indexOf(t)<0)plan.push(t)});
+  var plan=[];if(staff)a.sites.forEach(function(s){var t=thDate(s.date)+' · '+s.team;if(plan.indexOf(t)<0)plan.push(t)});
   return '<div class="ui-row ui-spread"><h2>'+esc(a.p.name)+'</h2>'+mapBadge(a)+'</div><p class="ui-pct ui-num">'+a.pct+'%</p>'+bar(a.c)+
     '<dl class="ui-dl ui-num"><dt>ติดตั้งเสร็จ</dt><dd>'+a.c.done+'/'+a.c.n+' เครื่อง</dd>'+TYPES.map(function(t){var k=count(a.list.filter(function(d){return d.type===t}));return k.n?'<dt>'+t+'</dt><dd>'+k.done+'/'+k.n+'</dd>':''}).join('')+
-    '<dt>ส่งมอบ</dt><dd>'+a.dlv+'/'+a.sites.length+' สำนักงาน</dd><dt>แผน</dt><dd>'+plan.map(esc).join('<br>')+'</dd></dl>'+
+    '<dt>ส่งมอบ</dt><dd>'+a.dlv+'/'+a.sites.length+' สำนักงาน</dd>'+(staff?'<dt>แผน</dt><dd>'+plan.map(esc).join('<br>')+'</dd>':'')+'</dl>'+
     '<div class="ui-row"><button class="ui-btn ui-primary" data-area-sites="'+esc(a.p.id)+'">ดูสำนักงาน</button><button class="ui-btn" id="mapAll">'+icon('back')+'ทุกพื้นที่</button></div>';
 }
 function markerIcon(a){
@@ -150,12 +150,12 @@ function pickArea(id){
   [].forEach.call(document.querySelectorAll('.ui-pin'),function(e){e.classList.toggle('ui-pin-on',!!p&&e.getAttribute('title').indexOf(p.name+' เสร็จ')===0)});
 }
 /* เปิดหน้าแผนที่ค้างไว้จะอัปเดตเองทุก 1 นาที */
-var polling=false;
+var polling=false,homeErr='';
 setInterval(function(){
-  if(polling||view!=='map'||document.hidden||$('app').hidden)return;
+  var v=view;if(polling||(v!=='map'&&v!=='home')||document.hidden||$('app').hidden)return;
   polling=true;
-  call('load').then(function(d){
-    if(view!=='map'||!pass)return;
+  (v==='home'?call('public').then(expand):call('load')).then(function(d){
+    if(view!==v||(v==='map'&&!staff))return;
     var changed=JSON.stringify(d)!==JSON.stringify(S);S=d;stamp();
     if(changed)render();else $('mapTime').textContent=syncedAt;
   }).catch(function(e){if(e.auth)showLogin(e.message);else if($('mapTime'))$('mapTime').textContent=syncedAt+' (เชื่อมต่อไม่ได้ กำลังลองใหม่)'})
@@ -164,14 +164,45 @@ setInterval(function(){
 function stamp(){var n=new Date();syncedAt='ข้อมูลเมื่อ '+('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2)+' น.'}
 
 /* ---------- หน้า ---------- */
-var V={
-map:function(){
+function mapSection(){
   var c=count(S.devices);
   return '<section class="ui-row ui-spread"><p><strong class="ui-num">ติดตั้งเสร็จ '+c.done+' จาก '+c.n+' เครื่อง</strong> <span class="ui-muted" id="mapTime">'+syncedAt+'</span></p>'+
     '<div class="ui-legend ui-maplegend">'+['wait','work','done','late','issue'].map(function(k){return '<span><i class="ui-dot ui-d-'+k+'">'+MST[k][1]+'</i>'+MST[k][0]+'</span>'}).join('')+'</div></section>'+
     '<section class="ui-mapgrid"><div class="ui-card ui-mapcard"><div id="map" class="ui-map" role="region" aria-label="แผนที่ดาวเทียมแสดงความก้าวหน้า"></div><p id="mapNote" class="ui-mapnote" hidden>โหลดภาพดาวเทียมบางส่วนไม่ได้ ตรวจอินเทอร์เน็ต</p></div>'+
     '<div class="ui-card ui-form" id="areaPanel">'+areaPanel()+'</div></section><p class="ui-muted">หมุดแสดงตำแหน่งระดับเมือง ไม่ใช่ตำแหน่งอาคาร</p>';
+}
+/* ---------- หน้าแรกสาธารณะ: หลังบ้านส่งมาเฉพาะยอดรวม ที่อยู่ และเบอร์สำนักงาน ---------- */
+function expand(d){
+  var dv=[];
+  d.sites.forEach(function(s){Object.keys(s.n).forEach(function(t){var n=s.n[t];
+    for(var i=0;i<n[0];i++)dv.push({id:'',type:t,site:s.id,status:i<n[1]?DONE:i<n[1]+n[2]?HERE:i<n[1]+n[2]+n[3]?ISSUE:WAIT});
+  })});
+  return {sites:d.sites,devices:dv,checklists:{},today:''};
+}
+function telLinks(t){
+  var x=String(t||'').replace(/[๐-๙]/g,function(c){return c.charCodeAt(0)-3664});
+  // มือถือ 10 หลัก (06/08/09) เบอร์พื้นฐาน 9 หลัก
+  return esc(x).replace(/0[\s\-–]*(?:[689](?:[\s\-–]*\d){8}|[2-7](?:[\s\-–]*\d){7})(?!\d)/g,function(m){
+    return '<a href="tel:'+m.replace(/\D/g,'')+'">'+m+'</a>'});
+}
+function homeItem(s){
+  var l=devs(s.id),c=count(l);
+  return '<article class="ui-item ui-static"><div class="ui-row ui-spread"><span class="ui-muted">'+esc(s.prov)+'</span>'+siteBadge(s,c)+'</div><h3>'+esc(s.name)+'</h3>'+
+    '<dl class="ui-dl"><dt>ที่อยู่</dt><dd>'+esc(s.addr)+'</dd><dt>โทร</dt><dd class="ui-num">'+(telLinks(s.tel)||'-')+'</dd></dl>'+
+    '<p class="ui-muted ui-num">เสร็จ '+c.done+'/'+c.n+' เครื่อง · '+TYPES.map(function(t){var k=count(l.filter(function(d){return d.type===t}));return k.n?t+' '+k.done+'/'+k.n:''}).filter(String).join(' · ')+'</p>'+bar(c)+'</article>';
+}
+function homeResults(){
+  var q=filter.q.trim().toLowerCase();
+  var l=S.sites.filter(function(s){return (!filter.area||areaOf(s)===filter.area)&&(!q||(s.name+' '+s.addr).toLowerCase().indexOf(q)>=0)});
+  return '<p class="ui-muted">'+l.length+' สำนักงาน</p>'+(l.map(homeItem).join('')||'<div class="ui-empty">ไม่พบสำนักงานที่ตรงกับคำค้น</div>');
+}
+var V={
+home:function(){
+  if(!S.sites.length)return '<div class="ui-card ui-empty">'+(homeErr?esc(homeErr)+'<br><button class="ui-btn" id="retry">ลองใหม่</button>':'<span class="ui-spin" style="display:inline-block"></span><br>กำลังโหลดความคืบหน้า')+'</div>';
+  return '<h2>ความคืบหน้าการติดตั้งคอมพิวเตอร์ 6 จังหวัดภาคใต้</h2>'+mapSection()+'<section class="ui-day" id="offices"><h2>สำนักงานและที่อยู่</h2><div class="ui-filters ui-two-f"><input class="ui-in" id="hq" type="search" aria-label="ค้นหาสำนักงาน" placeholder="ชื่อสำนักงานหรือที่อยู่" value="'+esc(filter.q)+'"><select class="ui-in" id="hArea" aria-label="พื้นที่"><option value="">ทุกพื้นที่</option>'+
+    areas().map(function(a){return '<option value="'+esc(a.p.id)+'"'+(filter.area===a.p.id?' selected':'')+'>'+esc(a.p.name)+'</option>'}).join('')+'</select></div><div class="ui-list" id="hResults">'+homeResults()+'</div></section>';
 },
+map:mapSection,
 dash:function(){
   var c=count(S.devices),dl=S.sites.filter(function(s){return s.dlv}).length,lt=S.sites.filter(late);
   var next=S.sites.filter(function(s){return !s.dlv&&s.date>=S.today}).map(function(s){return s.date}).sort()[0];
@@ -205,7 +236,7 @@ plan:function(){
 sites:function(){
   var opt=function(key,all){var u=[];S.sites.forEach(function(s){if(u.indexOf(s[key])<0)u.push(s[key])});
     return '<option value="">'+all+'</option>'+u.map(function(x){return '<option'+(filter[key]===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')};
-  return '<div class="ui-filters"><input class="ui-in" id="q" type="search" aria-label="ค้นหา" placeholder="ชื่อสำนักงาน เลขครุภัณฑ์ หรือ S/N" value="'+esc(filter.q)+'"><select class="ui-in" id="fProv" aria-label="จังหวัด">'+opt('prov','ทุกจังหวัด')+'</select><select class="ui-in" id="fTeam" aria-label="ทีม">'+opt('team','ทุกทีม')+'</select></div>'+(filter.area?'<div class="ui-row"><span>พื้นที่: <strong>'+esc(filter.area)+'</strong></span><button class="ui-btn" id="clearArea">แสดงทุกพื้นที่</button></div>':'')+'<div class="ui-list" id="results">'+results()+'</div>';
+  return '<div class="ui-filters"><input class="ui-in" id="q" type="search" aria-label="ค้นหา" placeholder="สำนักงาน ผู้ติดต่อ เลขครุภัณฑ์ หรือ S/N" value="'+esc(filter.q)+'"><select class="ui-in" id="fProv" aria-label="จังหวัด">'+opt('prov','ทุกจังหวัด')+'</select><select class="ui-in" id="fTeam" aria-label="ทีม">'+opt('team','ทุกทีม')+'</select></div>'+(filter.area?'<div class="ui-row"><span>พื้นที่: <strong>'+esc(filter.area)+'</strong></span><button class="ui-btn" id="clearArea">แสดงทุกพื้นที่</button></div>':'')+'<div class="ui-list" id="results">'+results()+'</div>';
 },
 check:function(){
   return TYPES.map(function(t){return '<section class="ui-card"><h2>'+t+'</h2><ol>'+(S.checklists[t]||[]).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ol></section>'}).join('');
@@ -214,12 +245,12 @@ site:function(){
   var s=siteById(cur),l=devs(cur),c=count(l),wait=l.filter(function(d){return d.status===WAIT}).length;
   return '<div class="ui-row"><button class="ui-btn" id="back">'+icon('back')+'กลับ</button></div>'+
   '<section class="ui-card ui-form"><div class="ui-row ui-spread"><span class="ui-muted">'+esc(s.prov)+'</span>'+siteBadge(s,c)+'</div><h2>'+esc(s.name)+'</h2>'+
-  '<dl class="ui-dl"><dt>ที่อยู่</dt><dd>'+esc(s.addr)+'</dd><dt>โทร</dt><dd>'+esc(s.tel)+'</dd><dt>แผน</dt><dd>'+thDate(s.date,true)+' · '+esc(s.team)+'</dd>'+
+  '<dl class="ui-dl"><dt>ที่อยู่</dt><dd>'+esc(s.addr)+'</dd><dt>โทร</dt><dd>'+telLinks(s.tel)+'</dd><dt>ผู้ติดต่อ</dt><dd>'+(s.cname||s.ctel?esc(s.cname)+' '+telLinks(s.ctel):'<span class="ui-muted">ยังไม่ได้กรอก</span>')+'</dd><dt>แผน</dt><dd>'+thDate(s.date,true)+' · '+esc(s.team)+'</dd>'+
   (s.dlv?'<dt>ผู้รับมอบ</dt><dd>'+esc(s.rcv)+' '+esc(s.pos)+' · '+thDate(s.dlv)+'</dd>':'')+'</dl>'+bar(c)+'<p class="ui-muted ui-num">ติดตั้งเสร็จ '+c.done+'/'+c.n+' เครื่อง</p>'+
   '<div class="ui-row">'+(s.dlv?'<button class="ui-btn ui-danger" data-act="undeliver">ยกเลิกส่งมอบ</button>':
     (wait?'<button class="ui-btn" data-act="arrive">ของถึงแล้วทั้งหมด ('+wait+')</button>':'')+
     (c.done===c.n?'<button class="ui-btn ui-primary" data-act="deliver">บันทึกส่งมอบ</button>':'')+'<button class="ui-btn" data-act="plan">เลื่อนแผน</button>')+
-  '<button class="ui-btn" data-act="print">'+icon('print')+'พิมพ์ใบส่งมอบ</button></div></section>'+
+  '<button class="ui-btn" data-act="contact">แก้ผู้ติดต่อ</button><button class="ui-btn" data-act="print">'+icon('print')+'พิมพ์ใบส่งมอบ</button></div></section>'+
   TYPES.map(function(t){var k=l.filter(function(d){return d.type===t});return k.length?'<section class="ui-day"><h3>'+t+' ('+k.length+')</h3><div class="ui-list">'+k.map(devItem).join('')+'</div></section>':''}).join('');
 }};
 function devItem(d){
@@ -230,7 +261,7 @@ function results(){
   var l=S.sites.filter(function(s){
     if(filter.area&&areaOf(s)!==filter.area)return false;
     if(filter.prov&&s.prov!==filter.prov||filter.team&&s.team!==filter.team)return false;
-    return !q||(s.name+' '+s.addr).toLowerCase().indexOf(q)>=0||devs(s.id).some(function(d){return (d.id+' '+d.sn).toLowerCase().indexOf(q)>=0});
+    return !q||[s.name,s.addr,s.cname,s.ctel,s.rcv].join(' ').toLowerCase().indexOf(q)>=0||devs(s.id).some(function(d){return (d.id+' '+d.sn).toLowerCase().indexOf(q)>=0});
   });
   return l.map(siteItem).join('')||'<div class="ui-empty">ไม่พบสำนักงานที่ตรงกับตัวกรอง</div>';
 }
@@ -252,6 +283,7 @@ function drawChart(){
       scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:v('border')},ticks:{precision:0}}}}});
 }
 function render(){
+  $('app').classList.toggle('ui-public',!staff);$('loginBtn').hidden=staff;
   $('userName').textContent=who;
   $('title').textContent=TITLES[view];
   $('main').innerHTML=V[view]();
@@ -297,6 +329,10 @@ var ACT={
     var s=siteById(cur),dlg=open('<form class="ui-form"><h2 id="dlgT">เลื่อนแผน</h2><div class="ui-two"><label class="ui-f">วันที่<input type="date" name="date" required value="'+esc(s.date)+'"></label><label class="ui-f">ทีม<input name="team" required maxlength="40" value="'+esc(s.team)+'"></label></div>'+foot('บันทึก')+'</form>');
     var f=dlg.querySelector('form');f.onsubmit=function(e){e.preventDefault();save(f.querySelector('.ui-primary'),'savePlan',{id:cur,date:f.date.value,team:f.team.value},'เลื่อนแผนแล้ว',function(){dlg.close()})};
   },
+  contact:function(){
+    var s=siteById(cur),dlg=open('<form class="ui-form"><div><h2 id="dlgT">ผู้ติดต่อของสำนักงาน</h2><p class="ui-muted">เห็นเฉพาะผู้ที่เข้าระบบ ไม่แสดงในหน้าแรก</p></div><label class="ui-f">ชื่อผู้ติดต่อ<input name="nm" maxlength="100" value="'+esc(s.cname)+'"></label><label class="ui-f">เบอร์ผู้ติดต่อ<input name="tel" type="tel" maxlength="60" value="'+esc(s.ctel)+'"></label>'+foot('บันทึก')+'</form>');
+    var f=dlg.querySelector('form');f.onsubmit=function(e){e.preventDefault();save(f.querySelector('.ui-primary'),'saveContact',{id:cur,name:f.nm.value,tel:f.tel.value},'บันทึกผู้ติดต่อแล้ว',function(){dlg.close()})};
+  },
   deliver:function(){
     var dlg=open('<form class="ui-form"><h2 id="dlgT">บันทึกส่งมอบ</h2><p class="ui-muted">กรอกตามที่ลงนามในใบส่งมอบ</p><label class="ui-f">ชื่อผู้รับมอบ<input name="nm" required maxlength="100"></label><label class="ui-f">ตำแหน่ง<input name="pos" maxlength="100"></label><label class="ui-f">วันที่ส่งมอบ<input type="date" name="date" required value="'+esc(S.today)+'"></label>'+foot('บันทึกส่งมอบ')+'</form>');
     var f=dlg.querySelector('form');f.onsubmit=function(e){e.preventDefault();save(f.querySelector('.ui-primary'),'deliver',{id:cur,name:f.nm.value,pos:f.pos.value,date:f.date.value},'บันทึกส่งมอบแล้ว',function(){dlg.close()})};
@@ -324,6 +360,8 @@ $('main').addEventListener('click',function(e){
   else if(b.dataset.go)go(b.dataset.go);
   else if(b.dataset.prov){filter={q:'',prov:b.dataset.prov,team:'',area:''};go('sites')}
   else if(b.dataset.area)pickArea(b.dataset.area);
+  else if(b.dataset.areaSites&&!staff){filter.area=b.dataset.areaSites;filter.q='';$('hq').value='';$('hArea').value=filter.area;$('hResults').innerHTML=homeResults();$('offices').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+  else if(b.id==='retry')goHome()
   else if(b.dataset.areaSites){filter={q:'',prov:'',team:'',area:b.dataset.areaSites};go('sites')}
   else if(b.id==='clearArea'){filter.area='';render()}
   else if(b.id==='mapAll')pickArea('')
@@ -331,6 +369,7 @@ $('main').addEventListener('click',function(e){
   else if(b.id==='back')go(from);
 });
 $('main').addEventListener('input',function(e){
+  if(e.target.id==='hq'||e.target.id==='hArea'){filter.q=$('hq').value;filter.area=$('hArea').value;$('hResults').innerHTML=homeResults();return}
   if(e.target.id==='q')filter.q=e.target.value;else if(e.target.id==='fProv')filter.prov=e.target.value;else if(e.target.id==='fTeam')filter.team=e.target.value;else return;
   $('results').innerHTML=results();
 });
@@ -338,17 +377,30 @@ $('menuBtn').onclick=function(){drawer(true);$('nav').children[0].focus()};
 $('scrim').onclick=function(){drawer(false)};
 document.addEventListener('keydown',function(e){if(e.key==='Escape')drawer(false)});
 $('themeBtn').onclick=function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);store('inst-theme',t);drawChart()};
-$('logoutBtn').onclick=function(){try{localStorage.removeItem('inst-pass')}catch(e){}pass='';S={sites:[],devices:[],checklists:{},today:''};view='dash';area='';mapView=null;if(map){map.remove();map=null}$('main').innerHTML='';$('pass').value='';drawer(false);showLogin()};
-$('syncBtn').onclick=function(){var b=$('syncBtn');b.disabled=true;load().then(function(){toast('ข้อมูลเป็นปัจจุบันแล้ว')},function(e){if(e.auth)showLogin(e.message);else toast(e.message,true)}).then(function(){b.disabled=false})};
+$('logoutBtn').onclick=function(){try{localStorage.removeItem('inst-pass')}catch(e){}pass='';$('pass').value='';$('print').innerHTML='';drawer(false);goHome()};
+$('loginBtn').onclick=function(){showLogin();$(who?'pass':'who').focus()};
+$('homeBtn').onclick=function(){goHome()};
+$('syncBtn').onclick=function(){var b=$('syncBtn');b.disabled=true;(staff?load():loadPublic()).then(function(){toast('ข้อมูลเป็นปัจจุบันแล้ว')},function(e){if(e.auth)showLogin(e.message);else toast(e.message,true)}).then(function(){b.disabled=false})};
 
-function load(){return call('load').then(function(d){S=d;stamp();$('login').hidden=true;$('app').hidden=false;render()})}
-function showLogin(msg){$('app').hidden=true;$('login').hidden=false;$('who').value=who;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
+function clear(){S={sites:[],devices:[],checklists:{},today:''};filter={q:'',prov:'',team:'',area:''};area='';mapView=null;moved=false}
+function load(){return call('load').then(function(d){
+  if(!staff){clear();view='dash'}
+  staff=true;S=d;stamp();$('login').hidden=true;$('app').hidden=false;render()})}
+function loadPublic(){return call('public').then(function(d){
+  if(staff||view!=='home')return;
+  homeErr='';S=expand(d);stamp();render()})}
+/* ล้างข้อมูลของทีมออกจากหน้าจอก่อนกลับไปหน้าสาธารณะเสมอ */
+function goHome(){
+  staff=false;clear();homeErr='';view='home';$('login').hidden=true;$('app').hidden=false;render();window.scrollTo(0,0);
+  loadPublic().catch(function(e){if(view!=='home')return;homeErr=e.auth?'หน้าความคืบหน้ายังไม่เปิดใช้งาน':e.message;render()});
+}
+function showLogin(msg){staff=false;clear();view='login';if(map){map.remove();map=null}$('main').innerHTML='';$('app').hidden=true;$('login').hidden=false;$('who').value=who;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
 $('loginForm').onsubmit=function(e){e.preventDefault();
   var b=e.target.querySelector('button');who=$('who').value.trim();pass=$('pass').value.trim();
   b.disabled=true;b.innerHTML='<span class="ui-spin" aria-hidden="true"></span>กำลังเข้าใช้งาน';
   load().then(function(){store('inst-who',who);store('inst-pass',pass)},function(x){showLogin(x.message)}).then(function(){b.disabled=false;b.textContent='เข้าใช้งาน'});
 };
 who=store('inst-who');pass=store('inst-pass');
-if(who&&pass){$('app').hidden=false;$('main').innerHTML='<div class="ui-sk"></div><div class="ui-sk"></div><div class="ui-sk"></div>';$('title').textContent=TITLES.dash;load().catch(function(e){showLogin(e.message)})}
-else showLogin();
+if(who&&pass){$('app').hidden=false;$('loginBtn').hidden=true;$('main').innerHTML='<div class="ui-sk"></div><div class="ui-sk"></div><div class="ui-sk"></div>';$('title').textContent=TITLES.dash;load().catch(function(e){if(e.auth){pass='';try{localStorage.removeItem('inst-pass')}catch(x){}}showLogin(e.message)})}
+else goHome();
 })();
