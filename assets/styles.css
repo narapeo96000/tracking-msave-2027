@@ -198,3 +198,11 @@ dialog::backdrop{background:rgba(11,18,36,.55);backdrop-filter:blur(4px)}
 .ui-public #hResults>p,.ui-public #hResults>.ui-empty{grid-column:1/-1}
 @media (max-width:1023px){.ui-public #hResults{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:639px){.ui-two-f{grid-template-columns:minmax(0,1fr)}#loginBtn{padding:0 12px}.ui-public .ui-top h1{font-size:16px}.ui-public #themeBtn{display:none}}
+.ui-ti{display:inline-flex;vertical-align:-5px;color:var(--text)}
+.ui-ti .ui-i{width:22px;height:22px;stroke-width:1.8}
+.ui-tcs{display:flex;flex-wrap:wrap;gap:6px 18px}
+.ui-tcs>span{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.ui-thead{display:inline-flex;align-items:center;gap:8px;vertical-align:bottom}
+.ui-thead .ui-i{width:26px;height:26px;stroke-width:1.8}
+.ui-tlegend{margin:0;color:var(--text)}
+.ui-tlegend span{display:inline-flex;align-items:center;gap:6px}
