@@ -1,0 +1,37 @@
+# MSAVE Tracking 2027
+
+ระบบติดตามการติดตั้งคอมพิวเตอร์ พรินเตอร์ และสแกนเนอร์ 6 จังหวัดภาคใต้
+
+หน้าเว็บอยู่บน GitHub Pages ข้อมูลอยู่ใน Google Sheets ผ่าน Apps Script
+
+repo นี้ไม่มีข้อมูลสำนักงานหรือเลขครุภัณฑ์ ข้อมูลตั้งต้นอยู่ใน `Data.gs` ซึ่งวางใน Apps Script เท่านั้นและถูกกันไว้ใน `.gitignore`
+
+## 1. หลังบ้าน (Apps Script)
+
+1. สร้าง Google Sheets ใหม่ แล้วเปิด ส่วนขยาย > Apps Script
+2. สร้างไฟล์ Script `Code` (จาก `apps-script/Code.gs`) และ `Data` (จากไฟล์ `Data.gs` ที่ได้รับแยก)
+3. ตั้งเขตเวลาของโปรเจกต์เป็น Bangkok
+4. รัน `setup` หนึ่งครั้งและอนุญาตสิทธิ์ รหัสเข้าใช้งานของทีมอยู่ในหน้าต่างแจ้งเตือนหรือ Execution log
+5. Deploy > New deployment > Web app, Execute as: **Me**, Who has access: **Anyone** แล้วคัดลอก URL ที่ลงท้ายด้วย `/exec`
+
+## 2. หน้าเว็บ (GitHub Pages)
+
+1. วาง URL ใน `config.js` แล้ว commit
+2. Settings > Pages > Deploy from a branch > `main` / `(root)`
+
+## โครงสร้าง
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `index.html` | โครงหน้า |
+| `config.js` | URL ของ API |
+| `assets/styles.css` | design token และ component |
+| `assets/app.js` | หน้าจอและการเรียก API |
+| `assets/vendor/` | Chart.js 4.4.9 (MIT) |
+| `apps-script/Code.gs` | API, การตรวจสอบข้อมูล และการเขียนชีต |
+
+## ความปลอดภัย
+
+- URL ของ API เป็นสาธารณะ การอ่านและเขียนข้อมูลจึงต้องใช้รหัสเข้าใช้งานทุกครั้ง ห้าม commit รหัส
+- ผู้ที่มีรหัสแก้ข้อมูลได้ทั้งหมด เปลี่ยนรหัสได้จากเมนู "ระบบติดตั้ง" ในชีต
+- แก้ `Code.gs` แล้วต้อง Deploy > Manage deployments > New version ใน deployment เดิม เพื่อให้ URL ไม่เปลี่ยน
