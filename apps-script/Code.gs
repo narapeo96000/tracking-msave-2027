@@ -45,7 +45,7 @@ function newPasscode_() {
 }
 function showPasscode() {
   const t = teams_();
-  notify_(t.length ? 'รหัสผ่านทีมช่าง\n' + t.map(function (x) { return x.name + ' / ' + x.pass; }).join('\n')
+  notify_(t.length ? 'รหัสผ่านทีมช่าง\n' + t.map(function (x) { return x.name + ' / ' + x.pass + ' / ' + (x.prov ? x.prov.join(', ') : 'ทุกจังหวัด'); }).join('\n')
     : 'รหัสเข้าใช้งาน: ' + (PropertiesService.getScriptProperties().getProperty('PASSCODE') || 'ยังไม่ได้ติดตั้งระบบ'));
 }
 
@@ -59,8 +59,11 @@ function setTeams() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   try {
     const list = parseTeams_(r.getResponseText());
+    const q = ui.prompt('ทีมที่เข้าได้ทุกจังหวัด', 'พิมพ์ชื่อทีมที่เข้าได้ทุกจังหวัด เช่น ทีม ก, ทีม ข\nทีมที่ไม่ได้พิมพ์จะเข้าได้เฉพาะจังหวัดที่อยู่ในชื่อทีม\n\nทีมที่อ่านได้: ' + list.map(function (x) { return x.name; }).join(', '), ui.ButtonSet.OK_CANCEL);
+    if (q.getSelectedButton() !== ui.Button.OK) return;
+    scopeTeams_(list, q.getResponseText(), provinces_());
     PropertiesService.getScriptProperties().setProperty('TEAMS', JSON.stringify(list));
-    ui.alert('บันทึกแล้ว ' + list.length + ' ทีม: ' + list.map(function (x) { return x.name; }).join(', '));
+    ui.alert('บันทึกแล้ว ' + list.length + ' ทีม\n' + list.map(function (x) { return x.name + ': ' + (x.prov ? x.prov.join(', ') : 'ทุกจังหวัด'); }).join('\n'));
   } catch (e) { ui.alert('ยังไม่ได้บันทึก: ' + e.message); }
 }
 /** ช่องกรอกมีบรรทัดเดียว การวางหลายบรรทัดจึงอาจต่อกัน เช่น 0812345678ทีมถัดไป */
@@ -79,23 +82,45 @@ function parseTeams_(text) {
   });
   return list;
 }
+function provinces_() {
+  return rows_('sites').map(function (r) { return r[1]; }).filter(function (p, i, a) { return p && a.indexOf(p) === i; });
+}
+/** prov = null คือทุกจังหวัด มิฉะนั้นเป็นรายชื่อจังหวัดที่เข้าได้ */
+function scopeTeams_(list, allText, provs) {
+  const words = String(allText || '').split(/[,\n]|\s+และ\s*/).map(function (s) { return clean_(s, 40); }).filter(String);
+  words.forEach(function (w) {
+    if (!list.some(function (x) { return x.name === w; })) throw new Error('ไม่พบทีมชื่อ "' + w + '" ในรายการ');
+  });
+  list.forEach(function (x) {
+    if (words.indexOf(x.name) >= 0) { x.prov = null; return; }
+    x.prov = provs.filter(function (p) { return x.name.indexOf(p) >= 0; });
+    if (!x.prov.length) throw new Error(x.name + ' ไม่มีชื่อจังหวัดในชื่อทีม ให้ใส่ในรายชื่อทีมที่เข้าได้ทุกจังหวัด');
+  });
+  return list;
+}
 function teams_() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TEAMS') || '[]'); }
 /** เบอร์โทรพิมพ์มีขีดหรือเว้นวรรคได้ */
 function norm_(s) {
   s = String(s || '').trim().toUpperCase();
   return /^[\d\s-]+$/.test(s) ? s.replace(/\D/g, '') : s;
 }
-/** คืนชื่อทีมของรหัสผ่าน, '' ถ้าเป็นรหัสกลางก่อนตั้งทีม, null ถ้าไม่ถูกต้อง */
+/** คืน { name, prov } ของรหัสผ่าน (name ว่าง = รหัสกลางก่อนตั้งทีม) หรือ null ถ้าไม่ถูกต้อง */
 function login_(pass) {
   const p = norm_(pass), t = teams_();
   if (!p) return null;
   if (t.length) {
     const hit = t.filter(function (x) { return x.pass === p; })[0];
-    return hit ? hit.name : null;
+    return hit ? { name: hit.name, prov: hit.prov || null } : null;
   }
   const code = PropertiesService.getScriptProperties().getProperty('PASSCODE');
   if (!code) throw new Error('ยังไม่ได้รัน setup()');
-  return p === norm_(code) ? '' : null;
+  return p === norm_(code) ? { name: '', prov: null } : null;
+}
+/** กันทีมที่จำกัดจังหวัดแก้ข้อมูลนอกพื้นที่ ตรวจที่หลังบ้านทุกคำสั่ง */
+function assertScope_(team, action, d) {
+  if (!team.prov) return;
+  const siteId = action === 'saveDevice' ? find_('dev', d.id).v[2] : d.id;
+  if (team.prov.indexOf(find_('sites', siteId).v[1]) < 0) throw new Error(team.name + ' ไม่มีสิทธิ์แก้ข้อมูลจังหวัดนี้');
 }
 function notify_(m) {
   Logger.log(m);
@@ -120,15 +145,16 @@ function api(pass, who, action, data) {
       if (norm_(pass)) Utilities.sleep(1000); // หน่วงการเดารหัส
       return { ok: false, auth: true, error: 'รหัสผ่านไม่ถูกต้อง' };
     }
-    if (action === 'load') { const d = load_(); d.team = team; return { ok: true, data: d }; }
+    if (action === 'load') { const d = load_(team.prov); d.team = team.name; d.scope = team.prov; return { ok: true, data: d }; }
     who = clean_(who, 60);
     if (!who) throw new Error('กรุณาระบุชื่อผู้ใช้');
-    if (team) who += ' (' + team + ')';
+    if (team.name) who += ' (' + team.name + ')';
     const fn = { saveDevice: saveDevice_, arrive: arrive_, savePlan: savePlan_, saveContact: saveContact_, deliver: deliver_, undeliver: undeliver_ }[action];
     if (!fn) throw new Error('ไม่รู้จักคำสั่ง');
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
+      assertScope_(team, action, data || {});
       const res = fn(data || {}, who);
       SpreadsheetApp.flush();
       CacheService.getScriptCache().remove('public');
@@ -162,10 +188,12 @@ function site_(r) {
 function dev_(r) {
   return { id: r[0], type: r[1], site: r[2], status: r[3] || ST.wait, sn: r[4], checks: r[5], note: r[6], at: r[7], by: r[8] };
 }
-function load_() {
+function load_(prov) {
+  const sites = rows_('sites').filter(function (r) { return r[0] && (!prov || prov.indexOf(r[1]) >= 0); }).map(site_), ok = {};
+  sites.forEach(function (s) { ok[s.id] = true; });
   return {
-    sites: rows_('sites').filter(function (r) { return r[0]; }).map(site_),
-    devices: rows_('dev').filter(function (r) { return r[0]; }).map(dev_),
+    sites: sites,
+    devices: rows_('dev').filter(function (r) { return r[0] && ok[r[2]]; }).map(dev_),
     checklists: CHECKLISTS,
     today: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')
   };

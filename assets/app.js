@@ -201,7 +201,7 @@ function fitAll(anim){
   moved=false;
   var b=L.latLngBounds(areas().map(function(a){return a.p.at}));
   var sm=map.getSize().x<500;
-  if(b.isValid())map.fitBounds(b,{paddingTopLeft:[sm?20:60,40],paddingBottomRight:[sm?24:80,sm?60:60],animate:anim});
+  if(b.isValid())map.fitBounds(b,{paddingTopLeft:[sm?20:60,40],paddingBottomRight:[sm?24:80,sm?60:60],maxZoom:10,animate:anim});
 }
 function pickArea(id){
   area=id;$('areaPanel').innerHTML=areaPanel();
@@ -347,7 +347,7 @@ function drawChart(){
 }
 function render(){
   $('app').classList.toggle('ui-public',!staff);$('loginBtn').hidden=staff;
-  $('userName').textContent=who;$('teamName').textContent=S.team||'';
+  $('userName').textContent=who;$('teamName').textContent=S.team?S.team+' · '+(S.scope?S.scope.join(', '):'ทุกจังหวัด'):'';
   if(view==='home')$('title').innerHTML='<button type="button" class="ui-logo" data-home title="กลับหน้าแรก"><img src="assets/icon.svg" alt="" width="32" height="32"><span>'+TITLES.home+'</span></button>';
   else $('title').textContent=TITLES[view];
   $('main').innerHTML=V[view]();
