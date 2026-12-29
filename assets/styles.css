@@ -215,3 +215,9 @@ dialog::backdrop{background:rgba(11,18,36,.55);backdrop-filter:blur(4px)}
 .ui-brand.ui-logo{font:600 17px/1.45 var(--font-head);width:100%;padding:0 8px;margin-bottom:14px}
 @media (min-width:640px) and (max-width:1023px){.ui-brand.ui-logo{display:flex;justify-content:center;padding:0}.ui-brand.ui-logo span{display:none}}
 @media (max-width:639px){.ui-brand.ui-logo{display:flex}.ui-top .ui-logo{gap:6px}.ui-top .ui-logo img{width:24px;height:24px}.ui-public #loginBtn{padding:0 9px}.ui-public .ui-top{gap:6px}.ui-public .ui-top h1{font-size:15px}}
+.ui-foot{max-width:1200px;margin:0 auto;padding:18px 24px 28px;display:flex;flex-wrap:wrap;gap:2px 20px;justify-content:space-between;font-size:14px;color:var(--text-muted)}
+.ui-foot a{color:var(--primary-strong);display:inline-block;padding:4px 0}
+.ui-login .ui-foot{color:#fff;justify-content:center;text-align:center;padding:16px 0 0}
+.ui-login .ui-foot a,.ui-login .ui-foot strong{color:#fff}
+.ui-login{align-content:center}
+@media (max-width:639px){.ui-foot{padding:0 12px 28px}.ui-main{padding-bottom:20px}}

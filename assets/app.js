@@ -472,6 +472,7 @@ $('loginForm').onsubmit=function(e){e.preventDefault();
   b.disabled=true;b.innerHTML='<span class="ui-spin" aria-hidden="true"></span>กำลังเข้าใช้งาน';
   load().then(function(){store('inst-who',who);store('inst-pass',pass)},function(x){showLogin(x.message)}).then(function(){b.disabled=false;b.textContent='เข้าใช้งาน'});
 };
+(function(){var a=window.APP_VERSION;if(a)[].forEach.call(document.querySelectorAll('[data-version]'),function(e){e.textContent='เวอร์ชัน '+a.v+' · ปรับปรุง '+thDate(a.date)})})();
 who=store('inst-who');pass=store('inst-pass');
 if(who&&pass){$('app').hidden=false;$('loginBtn').hidden=true;$('main').innerHTML='<div class="ui-sk"></div><div class="ui-sk"></div><div class="ui-sk"></div>';$('title').textContent=TITLES.dash;load().catch(function(e){if(e.auth){pass='';try{localStorage.removeItem('inst-pass')}catch(x){}}showLogin(e.message)})}
 else goHome();
