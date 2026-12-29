@@ -38,13 +38,21 @@ function toast(msg,bad){
   if(!bad)setTimeout(function(){el.remove()},4000);
 }
 /* ส่งแบบ text/plain เพื่อไม่ให้เบราว์เซอร์ยิง preflight ซึ่ง Apps Script ไม่รองรับ */
+/* Google ตอบสะดุดเป็นครั้งคราว จึงลองซ้ำเองเฉพาะการอ่าน การบันทึกไม่ลองซ้ำ เพราะรายการแรกอาจบันทึกไปแล้ว */
 function call(action,data){
+  var left=action==='load'||action==='public'?2:0;
+  var run=function(){return call1(action,data).catch(function(e){
+    if(!e.net||left--<=0)throw e;
+    return new Promise(function(r){setTimeout(r,1200)}).then(run)})};
+  return run();
+}
+function call1(action,data){
   var url=(window.APP_CONFIG||{}).API_URL||'';
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))return Promise.reject(new Error('ยังไม่ได้ตั้งค่า API_URL ใน config.js'));
   var ac=new AbortController(),t=setTimeout(function(){ac.abort()},45000);
   return fetch(url,{method:'POST',body:JSON.stringify({pass:action==='public'?'':pass,who:action==='public'?'':who,action:action,data:data||null}),signal:ac.signal,redirect:'follow'})
     .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .catch(function(){throw new Error('เชื่อมต่อไม่สำเร็จ'+(action==='load'||action==='public'?' ตรวจอินเทอร์เน็ตแล้วลองใหม่':' รายการอาจบันทึกแล้ว กดโหลดข้อมูลล่าสุดก่อนลองอีกครั้ง'))})
+    .catch(function(){var ne=new Error('เชื่อมต่อไม่สำเร็จ'+(action==='load'||action==='public'?' ตรวจอินเทอร์เน็ตแล้วลองใหม่':' รายการอาจบันทึกแล้ว กดโหลดข้อมูลล่าสุดก่อนลองอีกครั้ง'));ne.net=true;throw ne})
     .then(function(r){if(r&&r.ok)return r.data;var e=new Error(r&&r.error||'ไม่ได้รับคำตอบจากระบบ');e.auth=r&&r.auth;throw e})
     .finally(function(){clearTimeout(t)});
 }
