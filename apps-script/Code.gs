@@ -14,8 +14,8 @@ const TZ = 'Asia/Bangkok';
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('ระบบติดตั้ง')
     .addItem('ติดตั้งระบบครั้งแรก', 'setup')
+    .addItem('ตั้งรหัสผ่านทีมช่าง', 'setTeams')
     .addItem('ดูรหัสเข้าใช้งาน', 'showPasscode')
-    .addItem('เปลี่ยนรหัสเข้าใช้งาน', 'changePasscode')
     .addToUi();
 }
 
@@ -44,12 +44,58 @@ function newPasscode_() {
   return Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase();
 }
 function showPasscode() {
-  notify_('รหัสเข้าใช้งาน: ' + (PropertiesService.getScriptProperties().getProperty('PASSCODE') || 'ยังไม่ได้ติดตั้งระบบ'));
+  const t = teams_();
+  notify_(t.length ? 'รหัสผ่านทีมช่าง\n' + t.map(function (x) { return x.name + ' / ' + x.pass; }).join('\n')
+    : 'รหัสเข้าใช้งาน: ' + (PropertiesService.getScriptProperties().getProperty('PASSCODE') || 'ยังไม่ได้ติดตั้งระบบ'));
 }
-function changePasscode() {
-  const c = newPasscode_();
-  PropertiesService.getScriptProperties().setProperty('PASSCODE', c);
-  notify_('รหัสใหม่: ' + c + ' (รหัสเดิมใช้ไม่ได้แล้ว)');
+
+/**
+ * รหัสผ่านแยกตามทีม เก็บใน Script Properties เท่านั้น ห้ามใส่ในโค้ดหรือในชีต
+ * เมื่อตั้งแล้ว รหัสที่สุ่มตอน setup() จะใช้ไม่ได้อีก
+ */
+function setTeams() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('ตั้งรหัสผ่านทีมช่าง', 'วางรายชื่อทั้งหมดในช่องเดียว รูปแบบ: ชื่อทีม / รหัสผ่าน  ชื่อทีม / รหัสผ่าน\nรายการใหม่จะแทนรายการเดิมทั้งหมด', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  try {
+    const list = parseTeams_(r.getResponseText());
+    PropertiesService.getScriptProperties().setProperty('TEAMS', JSON.stringify(list));
+    ui.alert('บันทึกแล้ว ' + list.length + ' ทีม: ' + list.map(function (x) { return x.name; }).join(', '));
+  } catch (e) { ui.alert('ยังไม่ได้บันทึก: ' + e.message); }
+}
+/** ช่องกรอกมีบรรทัดเดียว การวางหลายบรรทัดจึงอาจต่อกัน เช่น 0812345678ทีมถัดไป */
+function parseTeams_(text) {
+  const t = String(text || '').replace(/(\d)(?=ทีม)/g, '$1 '), list = [], re = /([^\/=,\n]+?)\s*[\/=]\s*([^\s\/=,]+)/g;
+  let m;
+  while ((m = re.exec(t))) list.push({ name: clean_(m[1], 40), pass: norm_(m[2]) });
+  if (!list.length) throw new Error('อ่านรายชื่อไม่ได้ ตรวจรูปแบบ ชื่อทีม / รหัสผ่าน');
+  list.forEach(function (x, i) {
+    if (!x.name) throw new Error('มีรายการที่ไม่มีชื่อทีม');
+    if (x.pass.length < 8) throw new Error(x.name + ' รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
+    list.slice(0, i).forEach(function (y) {
+      if (y.name === x.name) throw new Error('ชื่อทีมซ้ำ: ' + x.name);
+      if (y.pass === x.pass) throw new Error(y.name + ' กับ ' + x.name + ' ใช้รหัสซ้ำกัน ระบบจะแยกทีมไม่ได้');
+    });
+  });
+  return list;
+}
+function teams_() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TEAMS') || '[]'); }
+/** เบอร์โทรพิมพ์มีขีดหรือเว้นวรรคได้ */
+function norm_(s) {
+  s = String(s || '').trim().toUpperCase();
+  return /^[\d\s-]+$/.test(s) ? s.replace(/\D/g, '') : s;
+}
+/** คืนชื่อทีมของรหัสผ่าน, '' ถ้าเป็นรหัสกลางก่อนตั้งทีม, null ถ้าไม่ถูกต้อง */
+function login_(pass) {
+  const p = norm_(pass), t = teams_();
+  if (!p) return null;
+  if (t.length) {
+    const hit = t.filter(function (x) { return x.pass === p; })[0];
+    return hit ? hit.name : null;
+  }
+  const code = PropertiesService.getScriptProperties().getProperty('PASSCODE');
+  if (!code) throw new Error('ยังไม่ได้รัน setup()');
+  return p === norm_(code) ? '' : null;
 }
 function notify_(m) {
   Logger.log(m);
@@ -69,12 +115,15 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function api(pass, who, action, data) {
   try {
     if (action === 'public') return { ok: true, data: public_() };
-    const code = PropertiesService.getScriptProperties().getProperty('PASSCODE');
-    if (!code) throw new Error('ยังไม่ได้รัน setup()');
-    if (String(pass || '').trim().toUpperCase() !== code) return { ok: false, auth: true, error: 'รหัสเข้าใช้งานไม่ถูกต้อง' };
-    if (action === 'load') return { ok: true, data: load_() };
+    const team = login_(pass);
+    if (team === null) {
+      if (norm_(pass)) Utilities.sleep(1000); // หน่วงการเดารหัส
+      return { ok: false, auth: true, error: 'รหัสผ่านไม่ถูกต้อง' };
+    }
+    if (action === 'load') { const d = load_(); d.team = team; return { ok: true, data: d }; }
     who = clean_(who, 60);
-    if (!who) throw new Error('กรุณาระบุชื่อผู้ปฏิบัติงาน');
+    if (!who) throw new Error('กรุณาระบุชื่อผู้ใช้');
+    if (team) who += ' (' + team + ')';
     const fn = { saveDevice: saveDevice_, arrive: arrive_, savePlan: savePlan_, saveContact: saveContact_, deliver: deliver_, undeliver: undeliver_ }[action];
     if (!fn) throw new Error('ไม่รู้จักคำสั่ง');
     const lock = LockService.getScriptLock();

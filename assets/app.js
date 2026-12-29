@@ -347,7 +347,7 @@ function drawChart(){
 }
 function render(){
   $('app').classList.toggle('ui-public',!staff);$('loginBtn').hidden=staff;
-  $('userName').textContent=who;
+  $('userName').textContent=who;$('teamName').textContent=S.team||'';
   if(view==='home')$('title').innerHTML='<button type="button" class="ui-logo" data-home title="กลับหน้าแรก"><img src="assets/icon.svg" alt="" width="32" height="32"><span>'+TITLES.home+'</span></button>';
   else $('title').textContent=TITLES[view];
   $('main').innerHTML=V[view]();
