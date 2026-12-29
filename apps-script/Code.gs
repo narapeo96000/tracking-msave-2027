@@ -4,7 +4,7 @@
  */
 const SH = { sites: 'สำนักงาน', dev: 'อุปกรณ์', log: 'บันทึก' };
 const HEAD = {
-  sites: ['รหัส', 'จังหวัด', 'สำนักงาน', 'ที่อยู่', 'เบอร์โทร', 'จุดติดตั้ง', 'วันที่แผน', 'ทีม', 'ผู้รับมอบ', 'ตำแหน่ง', 'วันที่ส่งมอบ', 'ผู้ติดต่อ', 'เบอร์ผู้ติดต่อ'],
+  sites: ['รหัส', 'จังหวัด', 'สำนักงาน', 'ที่อยู่', 'เบอร์โทร', 'จุดติดตั้ง', 'วันที่แผน', 'ทีม', 'ผู้รับมอบ', 'ตำแหน่ง', 'วันที่ส่งมอบ', 'ผู้ติดต่อ', 'เบอร์ผู้ติดต่อ', 'ผู้รับผิดชอบ'],
   dev: ['เลขครุภัณฑ์', 'ประเภท', 'รหัสสำนักงาน', 'สถานะ', 'S/N', 'เช็กลิสต์', 'หมายเหตุ', 'แก้ไขล่าสุด', 'ผู้แก้ไข'],
   log: ['เวลา', 'ผู้ทำรายการ', 'รายการ', 'รหัส', 'รายละเอียด']
 };
@@ -22,7 +22,7 @@ function onOpen() {
 /** สร้างชีตและข้อมูลตั้งต้น รันซ้ำได้ ไม่ทับชีตที่มีอยู่แล้ว */
 function setup() {
   const ss = SpreadsheetApp.getActive();
-  makeSheet_(ss, 'sites', SEED_SITES.map(function (r) { return r.concat(['', '', '', '', '']); }));
+  makeSheet_(ss, 'sites', SEED_SITES.map(function (r) { return r.concat(['', '', '', '', '', '']); }));
   makeSheet_(ss, 'dev', SEED_DEVICES.map(function (r) { return r.concat([ST.wait, '', '', '', '', '']); }));
   makeSheet_(ss, 'log', []);
   const p = PropertiesService.getScriptProperties();
@@ -108,7 +108,7 @@ function clean_(v, max) {
   return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().replace(/^[=+@]+/, '').slice(0, max || 200);
 }
 function site_(r) {
-  return { id: r[0], prov: r[1], name: r[2], addr: r[3], tel: r[4], place: r[5], date: r[6], team: r[7], rcv: r[8], pos: r[9], dlv: r[10], cname: r[11] || '', ctel: r[12] || '' };
+  return { id: r[0], prov: r[1], name: r[2], addr: r[3], tel: r[4], place: r[5], date: r[6], team: r[7], rcv: r[8], pos: r[9], dlv: r[10], cname: r[11] || '', ctel: r[12] || '', owner: r[13] || '' };
 }
 function dev_(r) {
   return { id: r[0], type: r[1], site: r[2], status: r[3] || ST.wait, sn: r[4], checks: r[5], note: r[6], at: r[7], by: r[8] };
@@ -123,7 +123,7 @@ function load_() {
 }
 /**
  * ข้อมูลหน้าแรกที่ไม่ต้องเข้าระบบ เลือกส่งเฉพาะช่องที่ระบุด้านล่าง
- * ห้ามเพิ่มชื่อบุคคล เลขครุภัณฑ์ S/N หมายเหตุ ทีม หรือวันที่ตามแผน
+ * ห้ามเพิ่มชื่อบุคคล ผู้รับผิดชอบ เลขครุภัณฑ์ S/N หมายเหตุ ทีม หรือวันที่ตามแผน
  */
 function public_() {
   const cache = CacheService.getScriptCache(), hit = cache.get('public');
@@ -199,32 +199,38 @@ function arrive_(d, who) {
 }
 
 function savePlan_(d, who) {
-  const f = find_('sites', d.id), v = f.v;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) throw new Error('วันที่ไม่ถูกต้อง');
-  const old = v[6] + ' ' + v[7];
+  ensureCols_();
+  const f = find_('sites', d.id), v = f.v, show = function () { return [v[6], v[7], v[13]].filter(String).join(' '); };
+  const old = show();
   v[6] = d.date; v[7] = clean_(d.team, 40);
+  if (d.owner !== undefined) v[13] = clean_(d.owner, 60);
   write_('sites', f.row, v);
-  log_(who, 'เลื่อนแผน', d.id, old + ' -> ' + v[6] + ' ' + v[7]);
+  log_(who, 'แก้แผน', d.id, old + ' -> ' + show());
   return { sites: [site_(v)] };
 }
 
 function saveContact_(d, who) {
-  // ชีตที่สร้างก่อนรุ่นนี้ยังไม่มีสองคอลัมน์นี้ จึงเติมให้ครั้งแรก
-  const sh = sheet_('sites'), at = HEAD.sites.indexOf('ผู้ติดต่อ') + 1;
-  if (sh.getMaxColumns() < at + 1) sh.insertColumnsAfter(sh.getMaxColumns(), at + 1 - sh.getMaxColumns());
-  if (rows0_(sh)[at - 1] !== 'ผู้ติดต่อ') {
-    sh.getRange(1, at, sh.getMaxRows(), 2).setNumberFormat('@');
-    sh.getRange(1, at, 1, 2).setValues([['ผู้ติดต่อ', 'เบอร์ผู้ติดต่อ']]).setFontWeight('bold').setBackground('#DCE4F2');
-  }
+  ensureCols_();
+  const at = HEAD.sites.indexOf('ผู้ติดต่อ') + 1;
   const f = find_('sites', d.id), v = f.v;
-  while (v.length < HEAD.sites.length) v.push('');
   v[at - 1] = clean_(d.name, 100);
   v[at] = clean_(d.tel, 60);
   write_('sites', f.row, v);
   log_(who, 'แก้ผู้ติดต่อ', d.id, '');
   return { sites: [site_(v)] };
 }
-function rows0_(sh) { return sh.getDataRange().getValues()[0]; }
+/** ชีตที่สร้างก่อนเพิ่มคอลัมน์ใหม่จะยังไม่มีหัวคอลัมน์ท้าย ๆ จึงเติมให้ครบตาม HEAD.sites */
+function ensureCols_() {
+  const sh = sheet_('sites'), h = HEAD.sites, have = sh.getDataRange().getValues()[0].map(text_);
+  if (sh.getMaxColumns() < h.length) sh.insertColumnsAfter(sh.getMaxColumns(), h.length - sh.getMaxColumns());
+  for (let i = 0; i < h.length; i++) {
+    if (have[i] === h[i]) continue;
+    if (have[i]) throw new Error('คอลัมน์ที่ ' + (i + 1) + ' ของชีตสำนักงานควรเป็น "' + h[i] + '"');
+    sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+    sh.getRange(1, i + 1, 1, 1).setValues([[h[i]]]).setFontWeight('bold').setBackground('#DCE4F2');
+  }
+}
 
 function deliver_(d, who) {
   const f = find_('sites', d.id), v = f.v;

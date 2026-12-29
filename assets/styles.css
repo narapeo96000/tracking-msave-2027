@@ -206,3 +206,5 @@ dialog::backdrop{background:rgba(11,18,36,.55);backdrop-filter:blur(4px)}
 .ui-thead .ui-i{width:26px;height:26px;stroke-width:1.8}
 .ui-tlegend{margin:0;color:var(--text)}
 .ui-tlegend span{display:inline-flex;align-items:center;gap:6px}
+.ui-filters:has(#fOwner){grid-template-columns:2fr 1fr 1fr 1fr}
+@media (max-width:1023px){.ui-filters:has(#fOwner){grid-template-columns:1fr 1fr}}
