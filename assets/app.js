@@ -348,7 +348,8 @@ function drawChart(){
 function render(){
   $('app').classList.toggle('ui-public',!staff);$('loginBtn').hidden=staff;
   $('userName').textContent=who;
-  $('title').textContent=TITLES[view];
+  if(view==='home')$('title').innerHTML='<button type="button" class="ui-logo" data-home title="กลับหน้าแรก"><img src="assets/icon.svg" alt="" width="32" height="32"><span>'+TITLES.home+'</span></button>';
+  else $('title').textContent=TITLES[view];
   $('main').innerHTML=V[view]();
   drawChart();drawMap();
   var on=view==='site'?from:view;
@@ -443,6 +444,14 @@ $('themeBtn').onclick=function(){var t=document.documentElement.getAttribute('da
 $('logoutBtn').onclick=function(){try{localStorage.removeItem('inst-pass')}catch(e){}pass='';$('pass').value='';$('print').innerHTML='';drawer(false);goHome()};
 $('loginBtn').onclick=function(){showLogin();$(who?'pass':'who').focus()};
 $('homeBtn').onclick=function(){goHome()};
+function toTop(){window.scrollTo({top:0,behavior:'instant'})}
+/* โลโก้: ทีมที่เข้าระบบแล้วกลับไปภาพรวมโดยไม่หลุดจากระบบ ผู้ชมทั่วไปกลับไปหน้าแรกและล้างตัวกรอง */
+document.addEventListener('click',function(e){
+  if(!e.target.closest('[data-home]'))return;
+  if(staff){filter={q:'',prov:'',team:'',area:'',owner:''};area='';mapView=null;moved=false;go('dash')}
+  else if(view==='home'&&S.sites.length){filter.q='';filter.area='';area='';mapView=null;moved=false;render();toTop();loadPublic().then(toTop,function(){})}
+  else goHome();
+});
 $('syncBtn').onclick=function(){var b=$('syncBtn');b.disabled=true;(staff?load():loadPublic()).then(function(){toast('ข้อมูลเป็นปัจจุบันแล้ว')},function(e){if(e.auth)showLogin(e.message);else toast(e.message,true)}).then(function(){b.disabled=false})};
 
 function clear(){S={sites:[],devices:[],checklists:{},today:''};filter={q:'',prov:'',team:'',area:'',owner:''};area='';mapView=null;moved=false}
@@ -459,7 +468,7 @@ function goHome(){
 }
 function showLogin(msg){staff=false;clear();view='login';if(map){map.remove();map=null}$('main').innerHTML='';$('app').hidden=true;$('login').hidden=false;$('who').value=who;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
 $('loginForm').onsubmit=function(e){e.preventDefault();
-  var b=e.target.querySelector('button');who=$('who').value.trim();pass=$('pass').value.trim();
+  var b=e.target.querySelector('.ui-primary');who=$('who').value.trim();pass=$('pass').value.trim();
   b.disabled=true;b.innerHTML='<span class="ui-spin" aria-hidden="true"></span>กำลังเข้าใช้งาน';
   load().then(function(){store('inst-who',who);store('inst-pass',pass)},function(x){showLogin(x.message)}).then(function(){b.disabled=false;b.textContent='เข้าใช้งาน'});
 };
