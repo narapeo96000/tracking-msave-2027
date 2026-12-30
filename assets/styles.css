@@ -89,6 +89,13 @@ svg.ui-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-w
 .ui-checks label{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;border-radius:var(--radius-sm);cursor:pointer}
 .ui-checks label:hover{background:var(--surface-2)}
 .ui-checks input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:#2563EB}
+.ui-pw{position:relative;display:block}
+.ui-f .ui-pw input{padding-right:52px}
+.ui-pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:var(--radius);background:transparent;color:inherit;opacity:.65;cursor:pointer}
+.ui-pw-eye:hover,.ui-pw-eye[aria-pressed="true"]{opacity:1}
+.ui-pw-eye:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.ui-remember{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;font-weight:400}
+.ui-remember input{width:20px;height:20px;margin:0;accent-color:var(--primary)}
 .ui-err{color:var(--danger);font-weight:600}
 .ui-form{display:grid;gap:16px}
 .ui-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}

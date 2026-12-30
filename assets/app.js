@@ -474,12 +474,20 @@ function goHome(){
   staff=false;clear();homeErr='';view='home';$('login').hidden=true;$('app').hidden=false;render();window.scrollTo(0,0);
   loadPublic().catch(function(e){if(view!=='home')return;homeErr=e.auth?'หน้าความคืบหน้ายังไม่เปิดใช้งาน':e.message;render()});
 }
-function showLogin(msg){staff=false;clear();view='login';if(map){map.remove();map=null}$('main').innerHTML='';$('app').hidden=true;$('login').hidden=false;$('who').value=who;$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
+function showLogin(msg){staff=false;clear();view='login';if(map){map.remove();map=null}$('main').innerHTML='';$('app').hidden=true;$('login').hidden=false;$('who').value=who;if($('pass').type!=='password')$('eyeBtn').click();$('loginErr').hidden=!msg;$('loginErr').textContent=msg||''}
 $('loginForm').onsubmit=function(e){e.preventDefault();
   var b=e.target.querySelector('.ui-primary');who=$('who').value.trim();pass=$('pass').value.trim();
   b.disabled=true;b.innerHTML='<span class="ui-spin" aria-hidden="true"></span>กำลังเข้าใช้งาน';
-  load().then(function(){store('inst-who',who);store('inst-pass',pass)},function(x){showLogin(x.message)}).then(function(){b.disabled=false;b.textContent='เข้าใช้งาน'});
+  var keep=$('remember').checked;
+  load().then(function(){store('inst-who',who);store('inst-remember',keep?'1':'0');if(keep)store('inst-pass',pass);else{try{localStorage.removeItem('inst-pass')}catch(x){}}},function(x){showLogin(x.message)}).then(function(){b.disabled=false;b.textContent='เข้าใช้งาน'});
 };
+/* ปุ่มรูปตา: สลับแสดง/ซ่อนรหัสผ่าน */
+$('eyeBtn').onclick=function(){
+  var p=$('pass'),show=p.type==='password',t=show?'ซ่อนรหัสผ่าน':'แสดงรหัสผ่าน';
+  p.type=show?'text':'password';this.setAttribute('aria-pressed',show);this.setAttribute('aria-label',t);this.title=t;
+  this.querySelector('use').setAttribute('href',show?'#i-eye-off':'#i-eye');p.focus();
+};
+$('remember').checked=store('inst-remember')!=='0';
 (function(){var a=window.APP_VERSION;if(a)[].forEach.call(document.querySelectorAll('[data-version]'),function(e){e.textContent='เวอร์ชัน '+a.v+' · ปรับปรุง '+thDate(a.date)})})();
 who=store('inst-who');pass=store('inst-pass');
 if(who&&pass){$('app').hidden=false;$('loginBtn').hidden=true;$('main').innerHTML='<div class="ui-sk"></div><div class="ui-sk"></div><div class="ui-sk"></div>';$('title').textContent=TITLES.dash;load().catch(function(e){if(e.auth){pass='';try{localStorage.removeItem('inst-pass')}catch(x){}}showLogin(e.message)})}
